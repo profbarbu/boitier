@@ -1,0 +1,2869 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Générateur de Boîtes 3D & Couvercles</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class'
+        };
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@700;800&family=Oswald:wght@600;700&family=Pacifico&family=Playfair+Display:wght@700&family=Roboto+Mono:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0d9488;
+            --accent-hover: #0f766e;
+        }
+        body {
+            font-family: 'Montserrat', sans-serif;
+            margin: 0;
+            overflow: hidden;
+        }
+        .font-mono {
+            font-family: 'Roboto Mono', monospace;
+        }
+        /* Arrière-plan atmosphérique macOS Liquid Glass */
+        .macos-wallpaper {
+            background-color: #eef2f9;
+        }
+        body:not(.theme-light) .macos-wallpaper,
+        body:not(.theme-light) {
+            background-color: #070b14;
+        }
+        body.theme-light {
+            background-color: #eef2f9;
+        }
+
+        /* Vagues floues animées en arrière-plan */
+        @keyframes waveFloat1 {
+            0%, 100% { transform: translate3d(-12%, -8%, 0) rotate(0deg) scale(1); }
+            33% { transform: translate3d(24%, 14%, 0) rotate(22deg) scale(1.18); }
+            66% { transform: translate3d(6%, 26%, 0) rotate(-14deg) scale(0.94); }
+        }
+        @keyframes waveFloat2 {
+            0%, 100% { transform: translate3d(10%, 8%, 0) rotate(0deg) scale(1.08); }
+            33% { transform: translate3d(-26%, -12%, 0) rotate(-25deg) scale(0.92); }
+            66% { transform: translate3d(-10%, 22%, 0) rotate(18deg) scale(1.15); }
+        }
+        @keyframes waveFloat3 {
+            0%, 100% { transform: translate3d(-10%, 10%, 0) rotate(-8deg) scale(1); }
+            50% { transform: translate3d(22%, -24%, 0) rotate(24deg) scale(1.2); }
+        }
+        .bg-wave-layer {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .bg-wave {
+            position: absolute;
+            border-radius: 42% 58% 63% 37% / 45% 38% 62% 55%;
+            filter: blur(55px);
+            will-change: transform;
+        }
+        .bg-wave-1 {
+            top: -12%;
+            left: -8%;
+            width: 56vw;
+            height: 56vw;
+            min-width: 380px;
+            min-height: 380px;
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.46), rgba(20, 184, 166, 0.42));
+            animation: waveFloat1 11s ease-in-out infinite;
+        }
+        .bg-wave-2 {
+            top: 12%;
+            right: -10%;
+            width: 60vw;
+            height: 52vw;
+            min-width: 400px;
+            min-height: 360px;
+            background: linear-gradient(225deg, rgba(147, 51, 234, 0.44), rgba(37, 99, 235, 0.44));
+            animation: waveFloat2 13s ease-in-out infinite;
+        }
+        .bg-wave-3 {
+            bottom: -16%;
+            left: 12%;
+            width: 64vw;
+            height: 48vw;
+            min-width: 420px;
+            min-height: 340px;
+            background: linear-gradient(45deg, rgba(13, 148, 136, 0.44), rgba(79, 70, 229, 0.42));
+            animation: waveFloat3 15s ease-in-out infinite;
+        }
+        body.theme-light .bg-wave-1 {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.58), rgba(20, 184, 166, 0.52));
+        }
+        body.theme-light .bg-wave-2 {
+            background: linear-gradient(225deg, rgba(168, 85, 247, 0.48), rgba(59, 130, 246, 0.54));
+        }
+        body.theme-light .bg-wave-3 {
+            background: linear-gradient(45deg, rgba(16, 185, 129, 0.52), rgba(99, 102, 241, 0.48));
+        }
+
+        /* Surfaces Liquid Glass Givrées */
+        .liquid-glass {
+            background: linear-gradient(145deg, rgba(30, 41, 59, 0.56) 0%, rgba(15, 23, 42, 0.38) 100%);
+            backdrop-filter: blur(38px) saturate(205%) contrast(108%);
+            -webkit-backdrop-filter: blur(38px) saturate(205%) contrast(108%);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow:
+                0 20px 44px -8px rgba(0, 0, 0, 0.55),
+                inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.28),
+                inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08);
+        }
+        body.theme-light .liquid-glass {
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.36) 100%);
+            backdrop-filter: blur(36px) saturate(210%) contrast(106%);
+            -webkit-backdrop-filter: blur(36px) saturate(210%) contrast(106%);
+            border: 1px solid rgba(255, 255, 255, 0.85);
+            box-shadow:
+                0 16px 40px -8px rgba(15, 23, 42, 0.12),
+                inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.95),
+                inset 0 -1px 1px 0 rgba(255, 255, 255, 0.4);
+        }
+
+        .liquid-glass-subtle {
+            background: linear-gradient(160deg, rgba(51, 65, 85, 0.44) 0%, rgba(15, 23, 42, 0.30) 100%);
+            backdrop-filter: blur(28px) saturate(195%);
+            -webkit-backdrop-filter: blur(28px) saturate(195%);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow:
+                0 8px 24px -4px rgba(0, 0, 0, 0.35),
+                inset 0 1px 0 0 rgba(255, 255, 255, 0.20);
+        }
+        body.theme-light .liquid-glass-subtle {
+            background: linear-gradient(160deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.28) 100%);
+            backdrop-filter: blur(28px) saturate(195%);
+            -webkit-backdrop-filter: blur(28px) saturate(195%);
+            border: 1px solid rgba(255, 255, 255, 0.72);
+            box-shadow:
+                0 6px 20px -4px rgba(15, 23, 42, 0.06),
+                inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+        }
+
+        .liquid-pill {
+            background: linear-gradient(180deg, rgba(51, 65, 85, 0.62) 0%, rgba(30, 41, 59, 0.42) 100%);
+            backdrop-filter: blur(22px) saturate(190%);
+            -webkit-backdrop-filter: blur(22px) saturate(190%);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow:
+                0 6px 16px rgba(0, 0, 0, 0.32),
+                inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        }
+        body.theme-light .liquid-pill {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 100%);
+            backdrop-filter: blur(22px) saturate(190%);
+            -webkit-backdrop-filter: blur(22px) saturate(190%);
+            border: 1px solid rgba(255, 255, 255, 0.85);
+            box-shadow:
+                0 4px 12px rgba(15, 23, 42, 0.07),
+                inset 0 1px 0 rgba(255, 255, 255, 0.95);
+        }
+
+        .liquid-input {
+            background-color: rgba(15, 23, 42, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #f8fafc;
+        }
+        body.theme-light .liquid-input {
+            background-color: rgba(255, 255, 255, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.85);
+            color: #0f172a;
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.6); }
+
+        input[type="range"] {
+            accent-color: #14b8a6;
+            cursor: pointer;
+        }
+        .accordion-content { display: none; }
+        .accordion-content.open { display: block; }
+        .accordion-arrow { transition: transform 0.2s ease; }
+        .accordion-arrow.open { transform: rotate(180deg); }
+    </style>
+</head>
+<body class="macos-wallpaper text-slate-900 dark:text-slate-50 flex flex-col md:flex-row h-screen w-screen overflow-hidden select-none p-2.5 sm:p-3.5 gap-3 transition-colors duration-300 relative">
+
+    <!-- Arrière-plan de vagues floues animées -->
+    <div class="bg-wave-layer" aria-hidden="true">
+        <div class="bg-wave bg-wave-1"></div>
+        <div class="bg-wave bg-wave-2"></div>
+        <div class="bg-wave bg-wave-3"></div>
+    </div>
+
+    <!-- PANNEAU LATÉRAL DE CONTRÔLE (Liquid Glass) -->
+    <aside class="relative z-10 w-full md:w-[400px] lg:w-[430px] h-[54vh] md:h-full liquid-glass rounded-3xl flex flex-col overflow-hidden shrink-0">
+        
+        <!-- En-tête -->
+        <div class="p-4 border-b border-slate-400/20 flex flex-col gap-3 shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="min-w-0">
+                    <h1 class="font-bold text-base leading-tight tracking-tight text-slate-900 dark:text-white">Le Boîtier <span class="text-xs font-normal text-slate-600 dark:text-slate-300/80">1.0</span></h1>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button id="btn-help" type="button" class="liquid-pill px-3 py-1.5 rounded-full hover:bg-white/80 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-100 transition flex items-center justify-center gap-1.5 text-xs font-semibold" title="Guide d'utilisation">
+                    <svg class="w-4 h-4 text-sky-600 dark:text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                    <span>Aide</span>
+                </button>
+                <button id="btn-prefs" type="button" class="liquid-pill px-3 py-1.5 rounded-full hover:bg-white/80 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-100 transition flex items-center justify-center gap-1.5 text-xs font-semibold" title="Préférences">
+                    <svg class="w-4 h-4 text-teal-600 dark:text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                    <span>Préférences</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Contenu défilant des paramètres -->
+        <div class="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+
+            <!-- 1. FORME 2D OU SVG -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-shape">
+                    <span>1. Forme 2D de base ou SVG</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-shape" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                    <div class="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
+                        <button id="btn-source-geom" type="button" class="py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Formes 2D</button>
+                        <button id="btn-source-svg" type="button" class="py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Importer SVG</button>
+                    </div>
+
+                    <!-- Mode Formes géométriques 2D -->
+                    <div id="panel-geom" class="space-y-3">
+                        <div class="grid grid-cols-3 gap-1.5 text-xs font-medium">
+                            <button type="button" data-shape="rect" class="shape-btn py-2 px-2 rounded-xl bg-teal-500/20 border border-teal-400 text-teal-700 dark:text-teal-300 font-semibold transition">Rectangle</button>
+                            <button type="button" data-shape="circle" class="shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Cercle</button>
+                            <button type="button" data-shape="hexagon" class="shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Hexagone</button>
+                            <button type="button" data-shape="octagon" class="shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Octogone</button>
+                            <button type="button" data-shape="star" class="shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Étoile</button>
+                            <button type="button" data-shape="heart" class="shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Cœur</button>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Largeur (X)</span>
+                                <span id="val-width" class="font-mono font-bold text-teal-700 dark:text-teal-300">90.0 mm</span>
+                            </div>
+                            <input id="inp-width" type="range" min="30" max="220" step="1" value="90" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <div id="ctrl-depth">
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Profondeur (Z)</span>
+                                <span id="val-depth" class="font-mono font-bold text-teal-700 dark:text-teal-300">65.0 mm</span>
+                            </div>
+                            <input id="inp-depth" type="range" min="30" max="220" step="1" value="65" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <div id="ctrl-radius">
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Arrondi des coins</span>
+                                <span id="val-radius" class="font-mono font-bold text-teal-700 dark:text-teal-300">8.0 mm</span>
+                            </div>
+                            <input id="inp-radius" type="range" min="0" max="35" step="0.5" value="8" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+                    </div>
+
+                    <!-- Mode Import SVG -->
+                    <div id="panel-svg" class="hidden space-y-3">
+                        <label id="svg-dropzone" class="w-full py-4 px-3 rounded-2xl bg-white/40 dark:bg-slate-950/35 border-2 border-dashed border-slate-400/50 hover:border-teal-400 text-xs font-semibold text-teal-700 dark:text-teal-300 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition text-center">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                            </svg>
+                            <span id="lbl-svg-name">Importer un fichier .SVG (ou glisser ici)</span>
+                            <input id="inp-svg-file" type="file" accept=".svg,image/svg+xml" class="hidden">
+                        </label>
+
+                        <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+                            <button type="button" data-preset="shield" class="svg-preset-btn py-1.5 px-2 rounded-full liquid-pill hover:bg-white/80 dark:hover:bg-slate-700/70 font-semibold text-slate-800 dark:text-slate-100 transition">Blason</button>
+                            <button type="button" data-preset="cloud" class="svg-preset-btn py-1.5 px-2 rounded-full liquid-pill hover:bg-white/80 dark:hover:bg-slate-700/70 font-semibold text-slate-800 dark:text-slate-100 transition">Nuage</button>
+                            <button type="button" data-preset="leaf" class="svg-preset-btn py-1.5 px-2 rounded-full liquid-pill hover:bg-white/80 dark:hover:bg-slate-700/70 font-semibold text-slate-800 dark:text-slate-100 transition">Feuille</button>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Taille maximale du SVG</span>
+                                <span id="val-svg-size" class="font-mono font-bold text-teal-700 dark:text-teal-300">95.0 mm</span>
+                            </div>
+                            <input id="inp-svg-size" type="range" min="35" max="220" step="1" value="95" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Lissage des contours</span>
+                                <span id="val-svg-smooth" class="font-mono font-bold text-teal-700 dark:text-teal-300">1.0 mm</span>
+                            </div>
+                            <input id="inp-svg-smooth" type="range" min="0" max="5" step="0.5" value="1.0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. DIMENSIONS DE LA BOÎTE -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-box">
+                    <span>2. Hauteur & Parois de la boîte</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-box" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Hauteur de la boîte</span>
+                            <span id="val-box-height" class="font-mono font-bold text-teal-700 dark:text-teal-300">45.0 mm</span>
+                        </div>
+                        <input id="inp-box-height" type="range" min="15" max="180" step="1" value="45" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Épaisseur des parois</span>
+                            <span id="val-wall" class="font-mono font-bold text-teal-700 dark:text-teal-300">2.4 mm</span>
+                        </div>
+                        <input id="inp-wall" type="range" min="1.2" max="6.0" step="0.2" value="2.4" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Épaisseur du fond</span>
+                            <span id="val-bottom" class="font-mono font-bold text-teal-700 dark:text-teal-300">2.4 mm</span>
+                        </div>
+                        <input id="inp-bottom" type="range" min="1.2" max="6.0" step="0.2" value="2.4" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div class="flex items-center justify-between pt-1">
+                        <span class="text-xs text-slate-600 dark:text-slate-300">Couleur de la boîte</span>
+                        <input id="inp-box-color" type="color" value="#e2e8f0" class="w-8 h-7 rounded-lg cursor-pointer border-0 bg-transparent">
+                    </div>
+
+                    <div class="p-3 rounded-2xl bg-white/45 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 space-y-1.5 text-[11px]">
+                        <div class="font-bold text-teal-700 dark:text-teal-300">Capacité intérieure</div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-600 dark:text-slate-300">Hauteur utile</span>
+                            <span id="val-inner-height" class="font-mono font-semibold text-slate-900 dark:text-white">42.6 mm</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-600 dark:text-slate-300">Volume intérieur</span>
+                            <span id="val-inner-volume" class="font-mono font-bold text-emerald-600 dark:text-emerald-400">210 mL</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. SÉPARATIONS INTÉRIEURES -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-dividers">
+                    <span>3. Séparations intérieures</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-dividers" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                    <div>
+                        <label class="block text-xs text-slate-600 dark:text-slate-300 mb-1.5">Disposition des compartiments</label>
+                        <div class="grid grid-cols-3 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
+                            <button id="btn-div-none" type="button" class="py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Aucune</button>
+                            <button id="btn-div-grid" type="button" class="py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Grille</button>
+                            <button id="btn-div-radial" type="button" class="py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Radial</button>
+                        </div>
+                    </div>
+
+                    <div id="div-controls" class="hidden space-y-3">
+                        <!-- Contrôles Grille -->
+                        <div id="div-grid-controls" class="space-y-2.5">
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Colonnes (X)</span>
+                                    <span id="val-div-cols" class="font-mono font-bold text-teal-700 dark:text-teal-300">2</span>
+                                </div>
+                                <input id="inp-div-cols" type="range" min="1" max="8" step="1" value="2" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Rangées (Z)</span>
+                                    <span id="val-div-rows" class="font-mono font-bold text-teal-700 dark:text-teal-300">2</span>
+                                </div>
+                                <input id="inp-div-rows" type="range" min="1" max="8" step="1" value="2" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+
+                            <!-- Éditeur visuel interactif : déplacer les cloisons & fusionner des cellules -->
+                            <div class="p-3 rounded-2xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 space-y-2">
+                                <div class="flex items-center justify-between gap-1">
+                                    <span class="text-[11px] font-semibold text-teal-700 dark:text-teal-300">Glisser un point • Cliquer pour fusionner</span>
+                                    <button id="btn-reset-grid-cells" type="button" class="text-[10px] px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-700 dark:text-teal-300 hover:bg-teal-500/30 font-semibold transition">Réinitialiser</button>
+                                </div>
+                                <div id="grid-merge-editor" class="w-full flex justify-center py-1"></div>
+                                <div id="grid-drag-readout" class="text-center text-[11px] font-mono text-emerald-600 dark:text-emerald-400 min-h-[18px]"></div>
+                            </div>
+                        </div>
+
+                        <!-- Contrôles Radiaux -->
+                        <div id="div-radial-controls" class="hidden space-y-2.5">
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Nombre de parts</span>
+                                    <span id="val-div-sectors" class="font-mono font-bold text-teal-700 dark:text-teal-300">6</span>
+                                </div>
+                                <input id="inp-div-sectors" type="range" min="2" max="12" step="1" value="6" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Diamètre du moyeu central</span>
+                                    <span id="val-div-hub" class="font-mono font-bold text-teal-700 dark:text-teal-300">0.0 mm</span>
+                                </div>
+                                <input id="inp-div-hub" type="range" min="0" max="45" step="1" value="0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+
+                            <!-- Éditeur interactif des rayons radiaux : glisser un point ou cliquer pour fusionner -->
+                            <div class="p-3 rounded-2xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 space-y-2">
+                                <div class="flex items-center justify-between gap-1">
+                                    <span class="text-[11px] font-semibold text-teal-700 dark:text-teal-300">Glisser un point • Cliquer pour fusionner</span>
+                                    <button id="btn-reset-radial-sectors" type="button" class="text-[10px] px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-700 dark:text-teal-300 hover:bg-teal-500/30 font-semibold transition">Réinitialiser</button>
+                                </div>
+                                <div id="radial-merge-editor" class="w-full flex justify-center py-1"></div>
+                                <div id="radial-drag-readout" class="text-center text-[11px] font-mono text-emerald-600 dark:text-emerald-400 min-h-[18px]"></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Épaisseur des cloisons</span>
+                                <span id="val-div-thick" class="font-mono font-bold text-teal-700 dark:text-teal-300">1.6 mm</span>
+                            </div>
+                            <input id="inp-div-thick" type="range" min="1.0" max="4.0" step="0.2" value="1.6" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Hauteur des cloisons</span>
+                                <span id="val-div-height" class="font-mono font-bold text-teal-700 dark:text-teal-300">100%</span>
+                            </div>
+                            <input id="inp-div-height" type="range" min="25" max="100" step="5" value="100" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <label class="flex items-center justify-between p-3 rounded-2xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 cursor-pointer">
+                            <div>
+                                <div class="text-xs font-semibold text-slate-900 dark:text-white">Cloisons amovibles (insert)</div>
+                                <div class="text-[10px] text-slate-600 dark:text-slate-300">Génère un insert indépendant avec jeu de 0.25 mm</div>
+                            </div>
+                            <input id="chk-div-removable" type="checkbox" class="w-4 h-4 rounded accent-teal-500">
+                        </label>
+
+                        <div id="div-color-wrap" class="hidden flex items-center justify-between pt-1">
+                            <span class="text-xs text-slate-600 dark:text-slate-300">Couleur des séparations</span>
+                            <input id="inp-div-color" type="color" value="#94a3b8" class="w-8 h-7 rounded-lg cursor-pointer border-0 bg-transparent">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. COUVERCLE & FERMETURE -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-lid">
+                    <span>4. Couvercle & Fermeture</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-lid" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                    <div>
+                        <label class="block text-xs text-slate-600 dark:text-slate-300 mb-1.5">Type d'emboîtement (Overlap)</label>
+                        <div class="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
+                            <button id="btn-overlap-outer" type="button" class="lid-type-btn py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Overlap Ext.</button>
+                            <button id="btn-overlap-inner" type="button" class="lid-type-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Overlap Int.</button>
+                        </div>
+                        <p id="overlap-desc" class="text-[10px] text-slate-600 dark:text-slate-300 mt-1.5">
+                            La jupe du couvercle enveloppe l'extérieur de la boîte (couvercle coiffant).
+                        </p>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Hauteur de chevauchement</span>
+                            <span id="val-overlap-h" class="font-mono font-bold text-teal-700 dark:text-teal-300">10.0 mm</span>
+                        </div>
+                        <input id="inp-overlap-h" type="range" min="3" max="30" step="0.5" value="10" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Épaisseur du dessus</span>
+                            <span id="val-lid-top" class="font-mono font-bold text-teal-700 dark:text-teal-300">2.4 mm</span>
+                        </div>
+                        <input id="inp-lid-top" type="range" min="1.2" max="6.0" step="0.2" value="2.4" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Épaisseur de la jupe / rebord</span>
+                            <span id="val-skirt-wall" class="font-mono font-bold text-teal-700 dark:text-teal-300">2.0 mm</span>
+                        </div>
+                        <input id="inp-skirt-wall" type="range" min="1.2" max="5.0" step="0.2" value="2.0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Jeu mécanique (tolérance 3D)</span>
+                            <span id="val-clearance" class="font-mono font-bold text-amber-600 dark:text-amber-300">0.30 mm</span>
+                        </div>
+                        <input id="inp-clearance" type="range" min="0.10" max="0.80" step="0.05" value="0.30" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div class="flex items-center justify-between pt-1">
+                        <span class="text-xs text-slate-600 dark:text-slate-300">Couleur du couvercle</span>
+                        <input id="inp-lid-color" type="color" value="#14b8a6" class="w-8 h-7 rounded-lg cursor-pointer border-0 bg-transparent">
+                    </div>
+
+                    <!-- Marquage Texte / Logo SVG sur le dessus du couvercle -->
+                    <div class="pt-2.5 border-t border-slate-400/20 space-y-2.5">
+                        <label class="block text-xs font-semibold text-slate-800 dark:text-slate-100">Marquage sur le dessus du couvercle</label>
+                        <select id="inp-lid-mark-type" class="w-full p-2 rounded-xl liquid-input text-xs font-medium focus:outline-none focus:border-teal-500">
+                            <option value="none">Aucun</option>
+                            <option value="text">Texte personnalisé</option>
+                            <option value="logo">Logo vectoriel (.SVG)</option>
+                        </select>
+
+                        <div id="lid-mark-controls" class="hidden space-y-2.5 pt-1">
+                            <div class="grid grid-cols-3 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
+                                <button id="btn-mark-engrave" type="button" class="py-1.5 rounded-full transition text-slate-700 dark:text-slate-200">Gravure</button>
+                                <button id="btn-mark-outline" type="button" class="py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Contour</button>
+                                <button id="btn-mark-emboss" type="button" class="py-1.5 rounded-full transition text-slate-700 dark:text-slate-200">Relief</button>
+                            </div>
+
+                            <div id="lid-mark-text-wrap" class="space-y-2">
+                                <input id="inp-lid-mark-text" type="text" value="BOÎTE" placeholder="Votre texte..." class="w-full p-2 rounded-xl liquid-input text-xs font-semibold focus:outline-none focus:border-teal-500">
+                                <select id="inp-lid-mark-font" class="w-full p-2 rounded-xl liquid-input text-xs font-medium focus:outline-none focus:border-teal-500">
+                                    <option value="'Bebas Neue', sans-serif">Bebas Neue</option>
+                                    <option value="Impact, 'Arial Black', sans-serif">Impact</option>
+                                    <option value="'Open Sans', sans-serif" selected>Open Sans</option>
+                                    <option value="'Oswald', sans-serif">Oswald</option>
+                                    <option value="'Playfair Display', serif">Playfair Display</option>
+                                    <option value="'Pacifico', cursive">Pacifico</option>
+                                    <option value="'Roboto Mono', monospace">Roboto Mono</option>
+                                </select>
+                            </div>
+
+                            <div id="lid-mark-logo-wrap" class="hidden space-y-2">
+                                <label class="w-full py-2 px-3 rounded-full liquid-pill hover:bg-white/80 dark:hover:bg-slate-700/70 text-xs font-semibold text-teal-700 dark:text-teal-300 flex items-center justify-center gap-1.5 cursor-pointer transition">
+                                    <span id="lbl-upload-logo">Choisir un fichier SVG (.svg)</span>
+                                    <input id="inp-lid-logo-file" type="file" accept=".svg,image/svg+xml" class="hidden">
+                                </label>
+                                <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+                                    <input id="chk-logo-invert" type="checkbox" checked class="rounded accent-teal-500">
+                                    <span>Inverser les couleurs (fond clair)</span>
+                                </label>
+                            </div>
+
+                            <div id="lid-mark-outline-wrap">
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Épaisseur du contour</span>
+                                    <span id="val-outline-width" class="font-mono font-bold text-teal-700 dark:text-teal-300">0.2 mm</span>
+                                </div>
+                                <input id="inp-outline-width" type="range" min="0.2" max="5.0" step="0.1" value="0.2" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Taille du motif</span>
+                                    <span id="val-mark-size" class="font-mono font-bold text-teal-700 dark:text-teal-300">65%</span>
+                                </div>
+                                <input id="inp-mark-size" type="range" min="20" max="95" step="1" value="65" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Profondeur / Hauteur</span>
+                                    <span id="val-mark-depth" class="font-mono font-bold text-teal-700 dark:text-teal-300">0.4 mm</span>
+                                </div>
+                                <input id="inp-mark-depth" type="range" min="0.2" max="2.5" step="0.1" value="0.4" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Rotation</span>
+                                    <span id="val-mark-rot" class="font-mono font-bold text-teal-700 dark:text-teal-300">0°</span>
+                                </div>
+                                <input id="inp-mark-rot" type="range" min="-180" max="180" step="5" value="0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. EXPORTATION (.STL & .OBJ) -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-export">
+                    <span>5. Exportation (.STL & .OBJ)</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-export" class="accordion-content px-3.5 pb-4 pt-2.5 space-y-2.5 border-t border-slate-400/20">
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="btn-export-box" type="button" class="py-2 px-3 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold text-xs shadow-md shadow-teal-500/20 ring-1 ring-white/60 transition">
+                            Boîte (.STL)
+                        </button>
+                        <button id="btn-export-lid" type="button" class="py-2 px-3 rounded-full bg-gradient-to-b from-indigo-400 to-blue-600 hover:from-indigo-300 hover:to-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/20 ring-1 ring-white/50 transition">
+                            Couvercle (.STL)
+                        </button>
+                    </div>
+                    <button id="btn-export-dividers" type="button" class="hidden w-full py-2 px-3 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-bold text-xs shadow-md transition">
+                        Séparations amovibles (.STL)
+                    </button>
+                    <button id="btn-export-both" type="button" class="w-full py-2 px-3 rounded-full liquid-pill hover:bg-white/85 dark:hover:bg-slate-700/80 text-slate-800 dark:text-white font-semibold text-xs transition">
+                        Plateau complet (.STL)
+                    </button>
+                    <button id="btn-export-both-obj" type="button" class="w-full py-2 px-3 rounded-full liquid-pill hover:bg-white/85 dark:hover:bg-slate-700/80 text-emerald-700 dark:text-emerald-300 font-semibold text-xs transition">
+                        Plateau complet (.OBJ Multi-couleurs)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ZONE D'APERÇU 3D (Liquid Glass Frame) -->
+    <main class="relative z-10 flex-1 h-[46vh] md:h-full liquid-glass rounded-3xl overflow-hidden">
+        <div id="canvas-container" class="w-full h-full"></div>
+
+        <!-- Barre supérieure des modes de vue -->
+        <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div class="flex items-center gap-1 bg-slate-900/10 dark:bg-white/10 backdrop-blur-xl p-1 rounded-full border border-white/60 dark:border-white/15 shadow-lg pointer-events-auto">
+                <button type="button" class="view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition" data-mode="exploded">Éclaté</button>
+                <button type="button" class="view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white transition" data-mode="closed">Fermé</button>
+                <button type="button" class="view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white transition" data-mode="plate">Plateau 3D</button>
+            </div>
+
+            <div class="flex items-center gap-2.5 liquid-pill px-3.5 py-1.5 rounded-full shadow-lg pointer-events-auto text-xs text-slate-800 dark:text-slate-100">
+                <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
+                    <input id="chk-wireframe" type="checkbox" class="rounded accent-teal-500">
+                    <span>Filaire</span>
+                </label>
+                <span class="opacity-40">|</span>
+                <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
+                    <input id="chk-section" type="checkbox" class="rounded accent-teal-500">
+                    <span>Coupe</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Glisseur de position et pivot de coupe -->
+        <div id="clip-slider-panel" class="hidden absolute top-16 right-3 liquid-glass p-3.5 rounded-2xl w-64 z-10 space-y-2.5 text-slate-900 dark:text-white">
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="font-semibold">Position de la coupe</span>
+                    <span id="val-clip-pos" class="font-mono font-bold text-teal-700 dark:text-teal-300">0%</span>
+                </div>
+                <input id="inp-clip-pos" type="range" min="-100" max="100" step="1" value="0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+            </div>
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="font-semibold">Pivot de la coupe</span>
+                    <span id="val-clip-rot" class="font-mono font-bold text-teal-700 dark:text-teal-300">0°</span>
+                </div>
+                <input id="inp-clip-rot" type="range" min="-180" max="180" step="1" value="0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+            </div>
+        </div>
+
+        <!-- Barre d'état inférieure -->
+        <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 text-[11px] pointer-events-none">
+            <div class="liquid-pill px-3.5 py-1.5 rounded-full flex items-center gap-2 text-slate-800 dark:text-slate-100 font-medium">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span id="status-text">Prêt • Maillage fermé (Manifold)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="liquid-pill px-3.5 py-1.5 rounded-full flex items-center gap-3 font-semibold text-slate-800 dark:text-slate-100">
+                    <span id="est-weight" class="flex items-center gap-1 text-sky-700 dark:text-sky-300">
+                        <span>~0 g</span>
+                    </span>
+                    <span class="opacity-35">|</span>
+                    <span id="est-time" class="flex items-center gap-1 text-teal-700 dark:text-teal-300">
+                        <span>~0 min</span>
+                    </span>
+                    <span class="opacity-35">|</span>
+                    <span id="est-cost" class="flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                        <span>~0.00 $</span>
+                    </span>
+                </div>
+                <div class="liquid-pill px-3.5 py-1.5 rounded-full font-mono text-slate-700 dark:text-slate-200 hidden sm:block" id="poly-count">
+                    0 triangles
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODALE PRÉFÉRENCES (Liquid Glass) -->
+    <div id="prefs-modal" class="hidden fixed inset-0 bg-slate-950/35 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="liquid-glass rounded-3xl max-w-sm w-full p-6 space-y-5 text-slate-900 dark:text-white">
+            <div class="flex items-center justify-between border-b border-slate-400/20 pb-3.5">
+                <h2 class="font-bold text-base">Préférences</h2>
+                <button id="btn-close-prefs" type="button" class="p-1.5 rounded-full hover:bg-white/50 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-3.5 text-xs">
+                <div>
+                    <label class="block font-semibold mb-1.5 text-slate-600 dark:text-slate-300">Thème d'affichage</label>
+                    <select id="pref-theme" class="w-full p-2.5 rounded-2xl liquid-input font-medium focus:outline-none focus:border-teal-500">
+                        <option value="auto">Automatique (Système)</option>
+                        <option value="dark">Foncé</option>
+                        <option value="light">Pâle</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1.5 text-slate-600 dark:text-slate-300">Unité de mesure</label>
+                    <select id="pref-unit" class="w-full p-2.5 rounded-2xl liquid-input font-medium focus:outline-none focus:border-teal-500">
+                        <option value="mm">Millimètres (MM)</option>
+                        <option value="in">Pouces (IN)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1.5 text-slate-600 dark:text-slate-300">Dimensions du plateau</label>
+                    <select id="pref-plate" class="w-full p-2.5 rounded-2xl liquid-input font-medium focus:outline-none focus:border-teal-500">
+                        <option value="256">A1 (256 × 256 mm)</option>
+                        <option value="180">A1 Mini (180 × 180 mm)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="pt-2 flex justify-end">
+                <button id="btn-save-prefs" type="button" class="px-5 py-2.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold text-xs transition shadow-lg shadow-teal-500/25 ring-1 ring-white/60">
+                    Fermer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE AIDE (Liquid Glass) -->
+    <div id="help-modal" class="hidden fixed inset-0 bg-slate-950/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="liquid-glass rounded-3xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden text-slate-900 dark:text-white">
+            <div class="p-5 border-b border-slate-400/20 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-teal-500 flex items-center justify-center text-slate-950 font-bold shadow">
+                        ?
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-base leading-tight">Guide d'utilisation complet</h2>
+                        <p class="text-[11px] text-slate-600 dark:text-slate-300/80">Comment concevoir et exporter vos boîtes sur mesure pour l'impression 3D</p>
+                    </div>
+                </div>
+                <button id="btn-close-help" type="button" class="p-1.5 rounded-full hover:bg-white/50 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="p-5 overflow-y-auto space-y-4 text-xs leading-relaxed">
+                <!-- Étape 1 -->
+                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
+                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">1. Forme 2D de base ou import SVG</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        Cliquez sur les onglets du panneau de gauche pour les ouvrir. Choisissez une <strong>forme géométrique</strong> (Rectangle, Cercle, Hexagone, Octogone, Étoile, Cœur) et ajustez sa largeur, sa profondeur et l'arrondi des coins.
+                    </p>
+                    <p class="text-slate-600 dark:text-slate-300">
+                        <strong>Mode Importer SVG :</strong> Glissez-déposez un fichier <code>.svg</code> vectoriel (ou testez avec les exemples <em>Blason</em>, <em>Nuage</em>, <em>Feuille</em>). Le curseur de <em>Lissage</em> permet d'adoucir les détails trop fins pour l'impression 3D.
+                    </p>
+                </div>
+
+                <!-- Étape 2 -->
+                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
+                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">2. Hauteur & Parois de la boîte</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        Définissez la hauteur totale, l'épaisseur des parois verticales et l'épaisseur du fond (un multiple de votre diamètre de buse, ex. <code>2.4 mm</code> pour une buse de 0.4 mm, assure une solidité optimale). L'encadré calcule automatiquement la <strong>hauteur utile</strong> et le <strong>volume intérieur en mL</strong>.
+                    </p>
+                </div>
+
+                <!-- Étape 3 -->
+                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
+                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">3. Séparations intérieures interactives</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        Ajoutez des compartiments en <strong>Grille</strong> (colonnes × rangées) ou en <strong>Radial</strong> (parts autour d'un moyeu central optionnel) :
+                    </p>
+                    <ul class="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-300">
+                        <li><strong>Déplacer les cloisons :</strong> Faites glisser les poignées circulaires sur le schéma 2D pour créer des compartiments asymétriques au millimètre près.</li>
+                        <li><strong>Fusionner des cases :</strong> Cliquez directement sur un segment de cloison pour le supprimer et réunir deux compartiments adjacents.</li>
+                        <li><strong>Cloisons amovibles (insert) :</strong> Cochez cette option pour générer un panier séparateur indépendant avec un jeu de <code>0.25 mm</code>.</li>
+                    </ul>
+                </div>
+
+                <!-- Étape 4 -->
+                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
+                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">4. Couvercle & Fermeture</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        <strong>Overlap Ext. :</strong> Couvercle coiffant dont la jupe entoure l'extérieur de la boîte.<br>
+                        <strong>Overlap Int. :</strong> Couvercle emboîtable dont le rebord s'insère à l'intérieur des parois.<br>
+                        Réglez le <strong>jeu mécanique</strong> (<code>0.25</code> à <code>0.35 mm</code> recommandé selon la précision de votre imprimante) pour un emboîtement ni trop lâche, ni trop serré.
+                    </p>
+                </div>
+
+                <!-- Aperçu 3D -->
+                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
+                    <h3 class="font-bold text-sm text-sky-700 dark:text-sky-300">Navigation & Inspection 3D</h3>
+                    <ul class="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-300">
+                        <li><strong>Souris / Tactile :</strong> Clic gauche (ou 1 doigt) pour pivoter, molette (ou pincement) pour zoomer, clic droit (ou 2 doigts) pour déplacer la vue.</li>
+                        <li><strong>Modes d'affichage :</strong> Basculez entre <em>Éclaté</em>, <em>Fermé</em> (pour vérifier l'assemblage) et <em>Plateau 3D</em> (pièces orientées prêtes à imprimer, couvercle retourné à plat).</li>
+                        <li><strong>Filaire & Coupe :</strong> Activez <em>Coupe</em> pour inspecter l'intérieur et les jeux mécaniques grâce à une vue en coupe hachurée dynamique.</li>
+                        <li><strong>Estimations :</strong> La barre inférieure affiche en temps réel le poids de filament (PLA), le temps d'impression estimé et le coût matière.</li>
+                    </ul>
+                </div>
+
+                <!-- Étape 5 -->
+                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
+                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">5. Exportation (.STL & .OBJ)</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        Téléchargez chaque pièce séparément au format <strong>.STL</strong> (Boîte, Couvercle, Insert amovible), l'ensemble disposé sur le <strong>Plateau complet (.STL)</strong>, ou le <strong>Plateau complet (.OBJ)</strong> qui conserve les groupes et couleurs pour les imprimantes multi-matériaux (AMS / MMU).
+                    </p>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-slate-400/20 flex justify-end shrink-0">
+                <button id="btn-confirm-help" type="button" class="px-5 py-2 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold text-xs transition shadow-lg shadow-teal-500/25 ring-1 ring-white/60">
+                    J'ai compris
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NOTIFICATION -->
+    <div id="toast-box" class="hidden fixed bottom-14 right-4 z-50 border border-emerald-400/60 bg-emerald-950/85 backdrop-blur-xl text-emerald-100 px-4 py-2.5 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 transition-all">
+        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+        </svg>
+        <span id="toast-msg">Fichier STL généré !</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. ÉTAT GLOBAL & PRÉFÉRENCES
+        // ==========================================
+        const state = {
+            theme: 'auto',
+            unit: 'mm',
+            plateSize: 256,
+            sourceType: 'geom', // 'geom' | 'svg'
+            shapeType: 'rect',
+            width: 90,
+            depth: 65,
+            cornerRadius: 8,
+            svgText: null,
+            svgMaxSize: 95,
+            svgSmooth: 1.0,
+            boxHeight: 45,
+            wallThickness: 2.4,
+            bottomThickness: 2.4,
+            boxColor: '#e2e8f0',
+            // Séparations intérieures
+            divType: 'none', // 'none' | 'grid' | 'radial'
+            divCols: 2,
+            divRows: 2,
+            divColSplits: [0.5], // Positions normalisées (0..1) des cloisons verticales
+            divRowSplits: [0.5], // Positions normalisées (0..1) des cloisons horizontales
+            divRadialAngles: [0, 60, 120, 180, 240, 300], // Angles en degrés des rayons
+            divSectors: 6,
+            divHubDiam: 0,
+            divThickness: 1.6,
+            divHeightPct: 100,
+            divRemovable: false,
+            divColor: '#94a3b8',
+            divClosedVWalls: {}, // "c,r": true/false
+            divClosedHWalls: {}, // "c,r": true/false
+            divClosedRadial: {}, // "s": true/false
+            // Couvercle & Fermeture
+            overlapType: 'outer', // 'outer' | 'inner'
+            overlapHeight: 10,
+            lidTopThickness: 2.4,
+            skirtThickness: 2.0,
+            clearance: 0.30,
+            lidColor: '#14b8a6',
+            lidMarkType: 'none', // 'none' | 'text' | 'logo'
+            lidMarkMode: 'outline', // 'engrave' | 'outline' | 'emboss'
+            lidMarkText: 'BOÎTE',
+            lidMarkFont: "'Open Sans', sans-serif",
+            lidLogoImage: null,
+            lidLogoInvert: true,
+            lidOutlineWidth: 0.2,
+            lidMarkSize: 65,
+            lidMarkDepth: 0.4,
+            lidMarkRot: 0,
+            lidLogoMap: null,
+            lidLogoRes: 0,
+            lidSvgRawText: null,
+            loadedFonts: {},
+            viewMode: 'exploded',
+            wireframe: false,
+            sectionCut: false
+        };
+
+        const SVG_PRESETS = {
+            shield: `<svg viewBox="0 0 100 115"><path d="M50 3 L95 20 V55 C95 85 50 112 50 112 C50 112 5 85 5 55 V20 Z"/></svg>`,
+            cloud: `<svg viewBox="0 0 120 80"><path d="M32 72 H92 A22 22 0 0 0 94 28 A30 30 0 0 0 36 22 A24 24 0 0 0 32 72 Z"/></svg>`,
+            leaf: `<svg viewBox="0 0 100 100"><path d="M12 88 C12 35 45 10 90 10 C90 55 65 88 12 88 Z"/></svg>`
+        };
+
+        function formatDim(mmVal) {
+            if (state.unit === 'in') return `${(mmVal / 25.4).toFixed(3)} in`;
+            return `${mmVal.toFixed(1)} mm`;
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-msg').textContent = msg;
+            box.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+        }
+
+        // ==========================================
+        // 2. SCÈNE THREE.JS, ÉCLAIRAGE & THÈME
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+
+        const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.5, 2500);
+        camera.position.set(130, 125, 165);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.localClippingEnabled = true;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.set(0, 28, 0);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+        scene.add(ambientLight);
+
+        const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.85);
+        dirLight1.position.set(110, 190, 130);
+        dirLight1.castShadow = true;
+        dirLight1.shadow.mapSize.width = 2048;
+        dirLight1.shadow.mapSize.height = 2048;
+        scene.add(dirLight1);
+
+        const dirLight2 = new THREE.DirectionalLight(0x99f6e4, 0.35);
+        dirLight2.position.set(-120, 90, -110);
+        scene.add(dirLight2);
+
+        const clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+
+        function createHatchTexture(bgHex, lineHex) {
+            const c = document.createElement('canvas');
+            c.width = 64;
+            c.height = 64;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = bgHex;
+            ctx.fillRect(0, 0, 64, 64);
+            ctx.strokeStyle = lineHex;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            for (let i = -64; i < 128; i += 16) {
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i + 64, 64);
+            }
+            ctx.stroke();
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(0.14, 0.14);
+            return tex;
+        }
+
+        const boxCapMat = new THREE.MeshBasicMaterial({ map: createHatchTexture('#cbd5e1', '#0d9488'), side: THREE.DoubleSide });
+        const divCapMat = new THREE.MeshBasicMaterial({ map: createHatchTexture('#94a3b8', '#0284c7'), side: THREE.DoubleSide });
+        const lidCapMat = new THREE.MeshBasicMaterial({ map: createHatchTexture('#5eead4', '#0f766e'), side: THREE.DoubleSide });
+
+        const boxGroup = new THREE.Group();
+        const dividerGroup = new THREE.Group();
+        const lidGroup = new THREE.Group();
+        const sectionCapGroup = new THREE.Group();
+        scene.add(boxGroup, dividerGroup, lidGroup, sectionCapGroup);
+
+        let buildPlateGroup = null;
+        function rebuildBuildPlateGrid() {
+            if (buildPlateGroup) {
+                scene.remove(buildPlateGroup);
+                buildPlateGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+            }
+            buildPlateGroup = new THREE.Group();
+            const size = state.plateSize || 256;
+            const isLight = document.body.classList.contains('theme-light');
+            const grid = new THREE.GridHelper(size, Math.round(size / 16), isLight ? 0x64748b : 0x334155, isLight ? 0xcbd5e1 : 0x1e293b);
+            buildPlateGroup.add(grid);
+            scene.add(buildPlateGroup);
+        }
+
+        function applyTheme() {
+            const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const useDark = state.theme === 'dark' || (state.theme === 'auto' && prefersDark);
+            document.documentElement.classList.toggle('dark', useDark);
+            document.body.classList.toggle('theme-light', !useDark);
+            rebuildBuildPlateGrid();
+        }
+        if (window.matchMedia) {
+            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+                if (state.theme === 'auto') applyTheme();
+            });
+        }
+
+        // ==========================================
+        // 3. MOTEUR GÉOMÉTRIQUE 2D & CLIPPER
+        // ==========================================
+        const CLIPPER_SCALE = 1000;
+
+        function polygonArea(pts) {
+            let area = 0;
+            for (let i = 0, n = pts.length; i < n; i++) {
+                const j = (i + 1) % n;
+                area += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+            }
+            return area * 0.5;
+        }
+
+        function getPolyBounds2D(pts) {
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (const p of pts) {
+                if (p.x < minX) minX = p.x;
+                if (p.x > maxX) maxX = p.x;
+                if (p.y < minY) minY = p.y;
+                if (p.y > maxY) maxY = p.y;
+            }
+            return { minX, maxX, minY, maxY };
+        }
+
+        function offsetPolygon(pts, delta) {
+            if (!pts || pts.length < 3) return [];
+            if (Math.abs(delta) < 1e-4) return pts.map(p => ({ x: p.x, y: p.y }));
+            const path = pts.map(p => ({ X: Math.round(p.x * CLIPPER_SCALE), Y: Math.round(p.y * CLIPPER_SCALE) }));
+            if (ClipperLib.Clipper.Area(path) < 0) path.reverse();
+            const co = new ClipperLib.ClipperOffset(2.0, 0.08 * CLIPPER_SCALE);
+            co.AddPath(path, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+            const sol = new ClipperLib.Paths();
+            co.Execute(sol, delta * CLIPPER_SCALE);
+            if (!sol || sol.length === 0) return [];
+            sol.sort((a, b) => Math.abs(ClipperLib.Clipper.Area(b)) - Math.abs(ClipperLib.Clipper.Area(a)));
+            return sol[0].map(p => ({ x: p.X / CLIPPER_SCALE, y: p.Y / CLIPPER_SCALE }));
+        }
+
+        function buildGeometricPolygon() {
+            const w = state.width;
+            const d = state.depth;
+            const hw = w / 2;
+            const hd = d / 2;
+            const r = Math.min(state.cornerRadius, hw * 0.9, hd * 0.9);
+            const shape = new THREE.Shape();
+
+            if (state.shapeType === 'circle') {
+                shape.absarc(0, 0, hw, 0, Math.PI * 2, false);
+                return shape.getPoints(96).map(p => ({ x: p.x, y: p.y }));
+            } else if (state.shapeType === 'rect') {
+                if (r > 0.1) {
+                    shape.moveTo(-hw + r, -hd);
+                    shape.lineTo(hw - r, -hd);
+                    shape.quadraticCurveTo(hw, -hd, hw, -hd + r);
+                    shape.lineTo(hw, hd - r);
+                    shape.quadraticCurveTo(hw, hd, hw - r, hd);
+                    shape.lineTo(-hw + r, hd);
+                    shape.quadraticCurveTo(-hw, hd, -hw, hd - r);
+                    shape.lineTo(-hw, -hd + r);
+                    shape.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
+                } else {
+                    shape.moveTo(-hw, -hd);
+                    shape.lineTo(hw, -hd);
+                    shape.lineTo(hw, hd);
+                    shape.lineTo(-hw, hd);
+                    shape.closePath();
+                }
+                return shape.getPoints(24).map(p => ({ x: p.x, y: p.y }));
+            } else if (state.shapeType === 'hexagon' || state.shapeType === 'octagon') {
+                const sides = state.shapeType === 'hexagon' ? 6 : 8;
+                const rad = hw;
+                const raw = [];
+                for (let i = 0; i < sides; i++) {
+                    const a = (i / sides) * Math.PI * 2 + (sides === 6 ? Math.PI / 6 : Math.PI / 8);
+                    raw.push({ x: Math.cos(a) * rad, y: Math.sin(a) * rad });
+                }
+                if (r > 0.2) {
+                    const inset = offsetPolygon(raw, -r);
+                    if (inset.length >= 3) return offsetPolygon(inset, r);
+                }
+                return raw;
+            } else if (state.shapeType === 'star') {
+                const spikes = 5;
+                const outerR = hw;
+                const innerR = hw * 0.46;
+                const raw = [];
+                for (let i = 0; i < spikes * 2; i++) {
+                    const rad = i % 2 === 0 ? outerR : innerR;
+                    const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+                    raw.push({ x: Math.cos(a) * rad, y: Math.sin(a) * rad });
+                }
+                if (r > 0.2) {
+                    const inset = offsetPolygon(raw, -Math.min(r * 0.4, innerR * 0.4));
+                    if (inset.length >= 3) return offsetPolygon(inset, Math.min(r * 0.4, innerR * 0.4));
+                }
+                return raw;
+            } else if (state.shapeType === 'heart') {
+                const pts = [];
+                const steps = 96;
+                for (let i = 0; i < steps; i++) {
+                    const t = (i / steps) * Math.PI * 2;
+                    const x = 16 * Math.pow(Math.sin(t), 3);
+                    const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+                    pts.push({ x, y });
+                }
+                const b = getPolyBounds2D(pts);
+                const scale = w / ((b.maxX - b.minX) || 1);
+                const cx = (b.minX + b.maxX) * 0.5;
+                const cy = (b.minY + b.maxY) * 0.5;
+                return pts.map(p => ({ x: (p.x - cx) * scale, y: (p.y - cy) * scale }));
+            }
+            return [];
+        }
+
+        function parseSVGToPolygon(svgText) {
+            const rawPolys = parseRawSVGToVectorPolygons(svgText);
+            if (!rawPolys || rawPolys.length === 0) return buildGeometricPolygon();
+            rawPolys.sort((a, b) => Math.abs(polygonArea(b)) - Math.abs(polygonArea(a)));
+            let poly = rawPolys[0];
+            const b = getPolyBounds2D(poly);
+            const span = Math.max(b.maxX - b.minX, b.maxY - b.minY) || 1;
+            const scale = state.svgMaxSize / span;
+            const cx = (b.minX + b.maxX) * 0.5;
+            const cy = (b.minY + b.maxY) * 0.5;
+            poly = poly.map(p => ({ x: (p.x - cx) * scale, y: (p.y - cy) * scale }));
+
+            if (state.svgSmooth > 0.1) {
+                const s = state.svgSmooth;
+                const shrunk = offsetPolygon(poly, -s);
+                if (shrunk.length >= 3) {
+                    const expanded = offsetPolygon(shrunk, s);
+                    if (expanded.length >= 3) poly = expanded;
+                }
+            }
+            return poly;
+        }
+
+        function createExtrudedPlateGeometry(poly, height, yBase = 0) {
+            const pts = poly.map(p => new THREE.Vector2(p.x, p.y));
+            if (THREE.ShapeUtils.area(pts) < 0) pts.reverse();
+            const shape = new THREE.Shape(pts);
+            const geom = new THREE.ExtrudeGeometry(shape, {
+                depth: height,
+                bevelEnabled: false,
+                curveSegments: 24
+            });
+            geom.rotateX(-Math.PI / 2);
+            if (yBase !== 0) geom.translate(0, yBase, 0);
+            geom.computeVertexNormals();
+            return geom;
+        }
+
+        function createExtrudedWallGeometry(outerPoly, innerPoly, height, yBase = 0) {
+            const oPts = outerPoly.map(p => new THREE.Vector2(p.x, p.y));
+            if (THREE.ShapeUtils.area(oPts) < 0) oPts.reverse();
+            const shape = new THREE.Shape(oPts);
+
+            if (innerPoly && innerPoly.length >= 3) {
+                const iPts = innerPoly.map(p => new THREE.Vector2(p.x, p.y));
+                if (THREE.ShapeUtils.area(iPts) > 0) iPts.reverse();
+                shape.holes.push(new THREE.Path(iPts));
+            }
+
+            const geom = new THREE.ExtrudeGeometry(shape, {
+                depth: height,
+                bevelEnabled: false,
+                curveSegments: 24
+            });
+            geom.rotateX(-Math.PI / 2);
+            if (yBase !== 0) geom.translate(0, yBase, 0);
+            geom.computeVertexNormals();
+            return geom;
+        }
+
+        // ==========================================
+        // MARQUAGE VECTORIEL HAUTE PRÉCISION (TEXTE & SVG)
+        // ==========================================
+        const FONT_URLS = {
+            "'Bebas Neue', sans-serif": "https://cdn.jsdelivr.net/fontsource/fonts/bebas-neue@latest/latin-400-normal.ttf",
+            "Impact, 'Arial Black', sans-serif": "https://cdn.jsdelivr.net/fontsource/fonts/anton@latest/latin-400-normal.ttf",
+            "'Open Sans', sans-serif": "https://cdn.jsdelivr.net/fontsource/fonts/open-sans@latest/latin-700-normal.ttf",
+            "'Oswald', sans-serif": "https://cdn.jsdelivr.net/fontsource/fonts/oswald@latest/latin-700-normal.ttf",
+            "'Playfair Display', serif": "https://cdn.jsdelivr.net/fontsource/fonts/playfair-display@latest/latin-700-normal.ttf",
+            "'Pacifico', cursive": "https://cdn.jsdelivr.net/fontsource/fonts/pacifico@latest/latin-400-normal.ttf",
+            "'Roboto Mono', monospace": "https://cdn.jsdelivr.net/fontsource/fonts/roboto-mono@latest/latin-700-normal.ttf"
+        };
+
+        function loadVectorFont(fontKey, onReady) {
+            if (state.loadedFonts[fontKey]) {
+                if (onReady) onReady(state.loadedFonts[fontKey]);
+                return;
+            }
+            const url = FONT_URLS[fontKey] || FONT_URLS["'Open Sans', sans-serif"];
+            if (typeof opentype !== 'undefined') {
+                opentype.load(url, (err, font) => {
+                    if (!err && font) {
+                        state.loadedFonts[fontKey] = font;
+                        if (onReady) onReady(font);
+                    }
+                });
+            }
+        }
+
+        function sampleCubicBezier(p0, p1, p2, p3, steps) {
+            const pts = [];
+            for (let i = 1; i <= steps; i++) {
+                const t = i / steps;
+                const mt = 1 - t;
+                const x = mt * mt * mt * p0.x + 3 * mt * mt * t * p1.x + 3 * mt * t * t * p2.x + t * t * t * p3.x;
+                const y = mt * mt * mt * p0.y + 3 * mt * mt * t * p1.y + 3 * mt * t * t * p2.y + t * t * t * p3.y;
+                pts.push({ x, y });
+            }
+            return pts;
+        }
+
+        function sampleQuadBezier(p0, p1, p2, steps) {
+            const pts = [];
+            for (let i = 1; i <= steps; i++) {
+                const t = i / steps;
+                const mt = 1 - t;
+                const x = mt * mt * p0.x + 2 * mt * t * p1.x + t * t * p2.x;
+                const y = mt * mt * p0.y + 2 * mt * t * p1.y + t * t * p2.y;
+                pts.push({ x, y });
+            }
+            return pts;
+        }
+
+        function opentypePathToPolygons(otPath) {
+            const polys = [];
+            let current = [];
+            let pen = { x: 0, y: 0 };
+
+            for (const cmd of otPath.commands) {
+                if (cmd.type === 'M') {
+                    if (current.length >= 3) polys.push(current);
+                    current = [{ x: cmd.x, y: cmd.y }];
+                    pen = { x: cmd.x, y: cmd.y };
+                } else if (cmd.type === 'L') {
+                    current.push({ x: cmd.x, y: cmd.y });
+                    pen = { x: cmd.x, y: cmd.y };
+                } else if (cmd.type === 'Q') {
+                    const seg = sampleQuadBezier(pen, { x: cmd.x1, y: cmd.y1 }, { x: cmd.x, y: cmd.y }, 14);
+                    current.push(...seg);
+                    pen = { x: cmd.x, y: cmd.y };
+                } else if (cmd.type === 'C') {
+                    const seg = sampleCubicBezier(pen, { x: cmd.x1, y: cmd.y1 }, { x: cmd.x2, y: cmd.y2 }, { x: cmd.x, y: cmd.y }, 18);
+                    current.push(...seg);
+                    pen = { x: cmd.x, y: cmd.y };
+                } else if (cmd.type === 'Z') {
+                    if (current.length >= 3) polys.push(current);
+                    current = [];
+                }
+            }
+            if (current.length >= 3) polys.push(current);
+            return polys;
+        }
+
+        function parseRawSVGToVectorPolygons(svgText) {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(svgText, 'image/svg+xml');
+            const svgEl = doc.querySelector('svg');
+            if (!svgEl) return [];
+
+            const host = document.createElement('div');
+            host.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:600px;height:600px;visibility:hidden;';
+            const clone = svgEl.cloneNode(true);
+            host.appendChild(clone);
+            document.body.appendChild(host);
+
+            const allPolys = [];
+            try {
+                const geomEls = clone.querySelectorAll('path, polygon, rect, circle, ellipse');
+                geomEls.forEach(el => {
+                    if (typeof el.getTotalLength !== 'function') return;
+                    const len = el.getTotalLength();
+                    if (!len || len < 0.5) return;
+                    const samples = Math.min(480, Math.max(96, Math.round(len * 2.5)));
+                    const raw = [];
+                    const ctm = el.getCTM();
+                    for (let i = 0; i < samples; i++) {
+                        const pt = el.getPointAtLength((i / samples) * len);
+                        let x = pt.x, y = pt.y;
+                        if (ctm) {
+                            x = pt.x * ctm.a + pt.y * ctm.c + ctm.e;
+                            y = pt.x * ctm.b + pt.y * ctm.d + ctm.f;
+                        }
+                        raw.push({ x, y: -y });
+                    }
+                    if (raw.length >= 3 && Math.abs(polygonArea(raw)) > 0.01) {
+                        allPolys.push(raw);
+                    }
+                });
+            } finally {
+                document.body.removeChild(host);
+            }
+            return allPolys;
+        }
+
+        function buildVectorMarkClipperPaths(spanX, spanZ, safeClipPoly) {
+            if (state.lidMarkType === 'none') return [];
+
+            let rawPolys = [];
+            if (state.lidMarkType === 'text') {
+                const txt = (state.lidMarkText || '').trim();
+                if (!txt) return [];
+                const font = state.loadedFonts[state.lidMarkFont];
+                if (!font) {
+                    loadVectorFont(state.lidMarkFont, () => generateModels());
+                    return [];
+                }
+                const otPath = font.getPath(txt, 0, 0, 100);
+                rawPolys = opentypePathToPolygons(otPath);
+            } else if (state.lidMarkType === 'logo' && state.lidSvgRawText) {
+                rawPolys = parseRawSVGToVectorPolygons(state.lidSvgRawText);
+            }
+
+            if (!rawPolys || rawPolys.length === 0) return [];
+
+            // Calculer la boîte englobante des polygones vectoriels bruts
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (const poly of rawPolys) {
+                for (const p of poly) {
+                    if (p.x < minX) minX = p.x;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.y > maxY) maxY = p.y;
+                }
+            }
+            const rawW = (maxX - minX) || 1;
+            const rawH = (maxY - minY) || 1;
+            const cx = (minX + maxX) * 0.5;
+            const cy = (minY + maxY) * 0.5;
+
+            const scalePct = (state.lidMarkSize || 65) / 100;
+            const targetW = spanX * 0.85 * scalePct;
+            const targetH = spanZ * 0.85 * scalePct;
+            const scale = Math.min(targetW / rawW, targetH / rawH);
+
+            const rotRad = -((state.lidMarkRot || 0) * Math.PI) / 180;
+            const cosR = Math.cos(rotRad);
+            const sinR = Math.sin(rotRad);
+
+            // Mise à l'échelle et rotation vectorielle exacte (en repère Shape 2D : Y inversé par rapport à opentype)
+            const scaledPaths = new ClipperLib.Paths();
+            for (const poly of rawPolys) {
+                const cPath = [];
+                for (const p of poly) {
+                    const lx = (p.x - cx) * scale;
+                    const ly = -(p.y - cy) * scale;
+                    const rx = lx * cosR - ly * sinR;
+                    const ry = lx * sinR + ly * cosR;
+                    cPath.push({
+                        X: Math.round(rx * CLIPPER_SCALE),
+                        Y: Math.round(ry * CLIPPER_SCALE)
+                    });
+                }
+                if (cPath.length >= 3) scaledPaths.push(cPath);
+            }
+
+            // Normaliser l'union vectorielle avec remplissage pair-impair (gère parfaitement les trous internes des lettres O, A, B, etc.)
+            const unifiedPaths = new ClipperLib.Paths();
+            const cUnion = new ClipperLib.Clipper();
+            cUnion.AddPaths(scaledPaths, ClipperLib.PolyType.ptSubject, true);
+            cUnion.Execute(
+                ClipperLib.ClipType.ctUnion,
+                unifiedPaths,
+                ClipperLib.PolyFillType.pftEvenOdd,
+                ClipperLib.PolyFillType.pftEvenOdd
+            );
+
+            let finalPaths = unifiedPaths;
+
+            // Mode Contour : générer un ruban vectoriel d'épaisseur exacte state.lidOutlineWidth
+            if (state.lidMarkMode === 'outline') {
+                const halfStroke = Math.max(0.08, (state.lidOutlineWidth || 0.2) * 0.5);
+                const outerExp = new ClipperLib.Paths();
+                const coOut = new ClipperLib.ClipperOffset(2.0, 0.05 * CLIPPER_SCALE);
+                coOut.AddPaths(unifiedPaths, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+                coOut.Execute(outerExp, halfStroke * CLIPPER_SCALE);
+
+                const innerExp = new ClipperLib.Paths();
+                const coIn = new ClipperLib.ClipperOffset(2.0, 0.05 * CLIPPER_SCALE);
+                coIn.AddPaths(unifiedPaths, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+                coIn.Execute(innerExp, -halfStroke * CLIPPER_SCALE);
+
+                const ringPaths = new ClipperLib.Paths();
+                const cDiff = new ClipperLib.Clipper();
+                cDiff.AddPaths(outerExp, ClipperLib.PolyType.ptSubject, true);
+                cDiff.AddPaths(innerExp, ClipperLib.PolyType.ptClip, true);
+                cDiff.Execute(
+                    ClipperLib.ClipType.ctDifference,
+                    ringPaths,
+                    ClipperLib.PolyFillType.pftNonZero,
+                    ClipperLib.PolyFillType.pftNonZero
+                );
+                finalPaths = ringPaths;
+            }
+
+            // Découper pour garantir que le marquage reste strictement à l'intérieur du couvercle
+            if (safeClipPoly && safeClipPoly.length >= 3) {
+                const clipped = new ClipperLib.Paths();
+                const cClip = new ClipperLib.Clipper();
+                const boundPath = safeClipPoly.map(p => ({
+                    X: Math.round(p.x * CLIPPER_SCALE),
+                    Y: Math.round(p.y * CLIPPER_SCALE)
+                }));
+                cClip.AddPaths(finalPaths, ClipperLib.PolyType.ptSubject, true);
+                cClip.AddPath(boundPath, ClipperLib.PolyType.ptClip, true);
+                cClip.Execute(
+                    ClipperLib.ClipType.ctIntersection,
+                    clipped,
+                    ClipperLib.PolyFillType.pftEvenOdd,
+                    ClipperLib.PolyFillType.pftNonZero
+                );
+                return clipped;
+            }
+
+            return finalPaths;
+        }
+
+        // Plaque de couvercle vectorielle haute précision (gravure en creux ou relief par extrusion exacte)
+        function createMarkedLidCapGeometry(capPoly, height, yBase, innerSafePoly) {
+            if (state.lidMarkType === 'none') {
+                return createExtrudedPlateGeometry(capPoly, height, yBase);
+            }
+
+            const bounds = getPolyBounds2D(capPoly);
+            const spanX = (bounds.maxX - bounds.minX) || 1;
+            const spanY = (bounds.maxY - bounds.minY) || 1;
+
+            const marginPoly = offsetPolygon(capPoly, -1.5);
+            const safeClipPoly = (innerSafePoly && innerSafePoly.length >= 3)
+                ? innerSafePoly
+                : (marginPoly.length >= 3 ? marginPoly : capPoly);
+
+            const markPaths = buildVectorMarkClipperPaths(spanX, spanY, safeClipPoly);
+            if (!markPaths || markPaths.length === 0) {
+                return createExtrudedPlateGeometry(capPoly, height, yBase);
+            }
+
+            const isEngrave = state.lidMarkMode === 'engrave' || state.lidMarkMode === 'outline';
+            const maxSafeEngrave = Math.max(0.2, Math.min(height - 0.8, height * 0.55));
+            const depth = isEngrave ? Math.min(state.lidMarkDepth, maxSafeEngrave) : state.lidMarkDepth;
+
+            // Convertir les chemins Clipper en PolyTree -> Shapes Three.js
+            const markTree = new ClipperLib.PolyTree();
+            const cTree = new ClipperLib.Clipper();
+            cTree.AddPaths(markPaths, ClipperLib.PolyType.ptSubject, true);
+            cTree.Execute(
+                ClipperLib.ClipType.ctUnion,
+                markTree,
+                ClipperLib.PolyFillType.pftEvenOdd,
+                ClipperLib.PolyFillType.pftEvenOdd
+            );
+            const markShapes = polyTreeToShapes(markTree);
+            if (!markShapes || markShapes.length === 0) {
+                return createExtrudedPlateGeometry(capPoly, height, yBase);
+            }
+
+            if (!isEngrave) {
+                // MODE RELIEF : plaque de base pleine + extrusion vectorielle nette posée sur le dessus
+                const baseGeom = createExtrudedPlateGeometry(capPoly, height, yBase);
+                const reliefGeom = new THREE.ExtrudeGeometry(markShapes, {
+                    depth: depth,
+                    bevelEnabled: false,
+                    curveSegments: 20
+                });
+                reliefGeom.rotateX(-Math.PI / 2);
+                reliefGeom.translate(0, yBase + height - 0.01, 0);
+                reliefGeom.computeVertexNormals();
+                return [baseGeom, reliefGeom];
+            } else {
+                // MODE GRAVURE / CONTOUR :
+                // 1) Fond plein de la plaque (épaisseur = height - depth)
+                // 2) Couronne supérieure (épaisseur = depth) percée des formes exactes du texte/SVG
+                const baseThickness = Math.max(0.6, height - depth);
+                const baseGeom = createExtrudedPlateGeometry(capPoly, baseThickness, yBase);
+
+                const capTree = new ClipperLib.PolyTree();
+                const cDiff = new ClipperLib.Clipper();
+                const capSubject = capPoly.map(p => ({
+                    X: Math.round(p.x * CLIPPER_SCALE),
+                    Y: Math.round(p.y * CLIPPER_SCALE)
+                }));
+                cDiff.AddPath(capSubject, ClipperLib.PolyType.ptSubject, true);
+                cDiff.AddPaths(markPaths, ClipperLib.PolyType.ptClip, true);
+                cDiff.Execute(
+                    ClipperLib.ClipType.ctDifference,
+                    capTree,
+                    ClipperLib.PolyFillType.pftNonZero,
+                    ClipperLib.PolyFillType.pftEvenOdd
+                );
+
+                const engravedTopShapes = polyTreeToShapes(capTree);
+                if (!engravedTopShapes || engravedTopShapes.length === 0) {
+                    return baseGeom;
+                }
+
+                const topLayerGeom = new THREE.ExtrudeGeometry(engravedTopShapes, {
+                    depth: depth,
+                    bevelEnabled: false,
+                    curveSegments: 20
+                });
+                topLayerGeom.rotateX(-Math.PI / 2);
+                topLayerGeom.translate(0, yBase + baseThickness, 0);
+                topLayerGeom.computeVertexNormals();
+                return [baseGeom, topLayerGeom];
+            }
+        }
+
+        function polyTreeToShapes(polyTree) {
+            const shapes = [];
+            function traverse(node) {
+                const contour = node.Contour();
+                if (contour && contour.length >= 3) {
+                    const pts = contour.map(pt => new THREE.Vector2(pt.X / CLIPPER_SCALE, pt.Y / CLIPPER_SCALE));
+                    if (THREE.ShapeUtils.area(pts) < 0) pts.reverse();
+                    const shape = new THREE.Shape(pts);
+
+                    const children = node.Childs();
+                    for (let i = 0; i < children.length; i++) {
+                        const holeNode = children[i];
+                        const holeContour = holeNode.Contour();
+                        if (holeContour && holeContour.length >= 3) {
+                            const hPts = holeContour.map(pt => new THREE.Vector2(pt.X / CLIPPER_SCALE, pt.Y / CLIPPER_SCALE));
+                            if (THREE.ShapeUtils.area(hPts) > 0) hPts.reverse();
+                            shape.holes.push(new THREE.Path(hPts));
+                        }
+                        const grandChildren = holeNode.Childs();
+                        for (let g = 0; g < grandChildren.length; g++) {
+                            traverse(grandChildren[g]);
+                        }
+                    }
+                    shapes.push(shape);
+                } else {
+                    const children = node.Childs();
+                    for (let i = 0; i < children.length; i++) traverse(children[i]);
+                }
+            }
+            const roots = polyTree.Childs();
+            for (let i = 0; i < roots.length; i++) traverse(roots[i]);
+            return shapes;
+        }
+
+        function syncDividerSplits() {
+            const targetV = Math.max(0, state.divCols - 1);
+            if (state.divColSplits.length !== targetV) {
+                state.divColSplits = Array.from({ length: targetV }, (_, i) => (i + 1) / state.divCols);
+            }
+            const targetH = Math.max(0, state.divRows - 1);
+            if (state.divRowSplits.length !== targetH) {
+                state.divRowSplits = Array.from({ length: targetH }, (_, i) => (i + 1) / state.divRows);
+            }
+            if (state.divRadialAngles.length !== state.divSectors) {
+                state.divRadialAngles = Array.from({ length: state.divSectors }, (_, i) => (i * 360) / state.divSectors);
+            }
+        }
+
+        function isVWallActive(c, r) {
+            return state.divClosedVWalls[`${c},${r}`] !== false;
+        }
+        function isHWallActive(c, r) {
+            return state.divClosedHWalls[`${c},${r}`] !== false;
+        }
+        function isRadialWallActive(s) {
+            return state.divClosedRadial[`${s}`] !== false;
+        }
+
+        function getInnerBounds(poly) {
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (const p of poly) {
+                if (p.x < minX) minX = p.x;
+                if (p.x > maxX) maxX = p.x;
+                if (p.y < minY) minY = p.y;
+                if (p.y > maxY) maxY = p.y;
+            }
+            return { minX, maxX, minY, maxY, spanX: maxX - minX, spanY: maxY - minY };
+        }
+
+        function renderMergeEditors(innerPoly) {
+            syncDividerSplits();
+            const bounds = innerPoly && innerPoly.length >= 3
+                ? getInnerBounds(innerPoly)
+                : { minX: -40, maxX: 40, minY: -30, maxY: 30, spanX: 80, spanY: 60 };
+
+            // 1. Éditeur Grille (cloisons déplaçables par poignée + cliquables pour fusionner)
+            const gridContainer = document.getElementById('grid-merge-editor');
+            if (gridContainer) {
+                const cols = state.divCols;
+                const rows = state.divRows;
+                const pad = 16;
+                const svgW = 248;
+                const svgH = Math.max(124, Math.min(200, Math.round(svgW * (bounds.spanY / (bounds.spanX || 1)))));
+                const innerW = svgW - pad * 2;
+                const innerH = svgH - pad * 2;
+
+                const xTicks = [0, ...state.divColSplits, 1];
+                const yTicks = [0, ...state.divRowSplits, 1];
+                const colPx = xTicks.map(t => pad + t * innerW);
+                const rowPx = yTicks.map(t => pad + t * innerH);
+
+                let svg = `<svg id="svg-grid-editor" viewBox="0 0 ${svgW} ${svgH}" class="w-full max-w-[260px] rounded-xl border border-slate-400/30 bg-slate-900/50 touch-none select-none">`;
+                svg += `<rect x="${pad}" y="${pad}" width="${innerW}" height="${innerH}" rx="4" fill="rgba(20,184,166,0.08)" stroke="#64748b" stroke-width="1.5"/>`;
+
+                for (let c = 0; c < cols; c++) {
+                    const cx = (colPx[c] + colPx[c + 1]) / 2;
+                    const wMm = (xTicks[c + 1] - xTicks[c]) * bounds.spanX;
+                    svg += `<text x="${cx}" y="${pad - 4}" text-anchor="middle" fill="#94a3b8" font-size="8" font-family="monospace">${wMm.toFixed(0)}mm</text>`;
+                }
+                for (let r = 0; r < rows; r++) {
+                    const cy = (rowPx[r] + rowPx[r + 1]) / 2;
+                    const hMm = (yTicks[r + 1] - yTicks[r]) * bounds.spanY;
+                    svg += `<text x="${svgW - 3}" y="${cy + 3}" text-anchor="end" fill="#94a3b8" font-size="8" font-family="monospace">${hMm.toFixed(0)}</text>`;
+                }
+
+                for (let c = 0; c < cols - 1; c++) {
+                    const x = colPx[c + 1];
+                    for (let r = 0; r < rows; r++) {
+                        const y1 = rowPx[r];
+                        const y2 = rowPx[r + 1];
+                        const active = isVWallActive(c, r);
+                        svg += `<line x1="${x}" y1="${y1 + 2}" x2="${x}" y2="${y2 - 2}" stroke="${active ? '#14b8a6' : '#64748b'}" stroke-width="${active ? 3 : 1.2}" ${active ? '' : 'stroke-dasharray="3,3"'} stroke-linecap="round"/>`;
+                        svg += `<line data-vwall="${c},${r}" x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="transparent" stroke-width="14" class="cursor-pointer"/>`;
+                    }
+                    const midY = pad + innerH / 2;
+                    svg += `<circle data-drag-v="${c}" cx="${x}" cy="${midY}" r="6.5" fill="#0d9488" stroke="#ffffff" stroke-width="1.8" class="cursor-ew-resize"/>`;
+                }
+
+                for (let r = 0; r < rows - 1; r++) {
+                    const y = rowPx[r + 1];
+                    for (let c = 0; c < cols; c++) {
+                        const x1 = colPx[c];
+                        const x2 = colPx[c + 1];
+                        const active = isHWallActive(c, r);
+                        svg += `<line x1="${x1 + 2}" y1="${y}" x2="${x2 - 2}" y2="${y}" stroke="${active ? '#14b8a6' : '#64748b'}" stroke-width="${active ? 3 : 1.2}" ${active ? '' : 'stroke-dasharray="3,3"'} stroke-linecap="round"/>`;
+                        svg += `<line data-hwall="${c},${r}" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="transparent" stroke-width="14" class="cursor-pointer"/>`;
+                    }
+                    const midX = pad + innerW / 2;
+                    svg += `<circle data-drag-h="${r}" cx="${midX}" cy="${y}" r="6.5" fill="#0d9488" stroke="#ffffff" stroke-width="1.8" class="cursor-ns-resize"/>`;
+                }
+
+                svg += `</svg>`;
+                gridContainer.innerHTML = svg;
+
+                const svgEl = document.getElementById('svg-grid-editor');
+                const readoutEl = document.getElementById('grid-drag-readout');
+
+                svgEl.querySelectorAll('[data-vwall]').forEach(el => {
+                    el.addEventListener('click', () => {
+                        const key = el.dataset.vwall;
+                        state.divClosedVWalls[key] = state.divClosedVWalls[key] === false ? true : false;
+                        generateModels();
+                    });
+                });
+                svgEl.querySelectorAll('[data-hwall]').forEach(el => {
+                    el.addEventListener('click', () => {
+                        const key = el.dataset.hwall;
+                        state.divClosedHWalls[key] = state.divClosedHWalls[key] === false ? true : false;
+                        generateModels();
+                    });
+                });
+
+                function updateGridReadout(axis, idx) {
+                    if (!readoutEl) return;
+                    if (axis === 'v') {
+                        const prevT = idx === 0 ? 0 : state.divColSplits[idx - 1];
+                        const curT = state.divColSplits[idx];
+                        const nextT = idx === state.divColSplits.length - 1 ? 1 : state.divColSplits[idx + 1];
+                        const leftPct = Math.round((curT - prevT) * 100);
+                        const rightPct = Math.round((nextT - curT) * 100);
+                        const leftMm = formatDim((curT - prevT) * bounds.spanX);
+                        const rightMm = formatDim((nextT - curT) * bounds.spanX);
+                        readoutEl.textContent = `Gauche : ${leftPct}% (${leftMm})  |  Droite : ${rightPct}% (${rightMm})`;
+                    } else {
+                        const prevT = idx === 0 ? 0 : state.divRowSplits[idx - 1];
+                        const curT = state.divRowSplits[idx];
+                        const nextT = idx === state.divRowSplits.length - 1 ? 1 : state.divRowSplits[idx + 1];
+                        const topPct = Math.round((curT - prevT) * 100);
+                        const botPct = Math.round((nextT - curT) * 100);
+                        const topMm = formatDim((curT - prevT) * bounds.spanY);
+                        const botMm = formatDim((nextT - curT) * bounds.spanY);
+                        readoutEl.textContent = `Haut : ${topPct}% (${topMm})  |  Bas : ${botPct}% (${botMm})`;
+                    }
+                }
+
+                svgEl.querySelectorAll('[data-drag-v]').forEach(handle => {
+                    handle.addEventListener('pointerdown', (e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        const idx = parseInt(handle.dataset.dragV, 10);
+                        const rect = svgEl.getBoundingClientRect();
+                        const minT = (idx === 0 ? 0 : state.divColSplits[idx - 1]) + 0.08;
+                        const maxT = (idx === state.divColSplits.length - 1 ? 1 : state.divColSplits[idx + 1]) - 0.08;
+
+                        updateGridReadout('v', idx);
+                        const onMove = (ev) => {
+                            const svgX = ((ev.clientX - rect.left) / rect.width) * svgW;
+                            const rawT = (svgX - pad) / innerW;
+                            state.divColSplits[idx] = Math.max(minT, Math.min(maxT, rawT));
+                            generateModels();
+                            updateGridReadout('v', idx);
+                        };
+                        const onUp = () => {
+                            window.removeEventListener('pointermove', onMove);
+                            window.removeEventListener('pointerup', onUp);
+                        };
+                        window.addEventListener('pointermove', onMove);
+                        window.addEventListener('pointerup', onUp);
+                    });
+                });
+
+                svgEl.querySelectorAll('[data-drag-h]').forEach(handle => {
+                    handle.addEventListener('pointerdown', (e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        const idx = parseInt(handle.dataset.dragH, 10);
+                        const rect = svgEl.getBoundingClientRect();
+                        const minT = (idx === 0 ? 0 : state.divRowSplits[idx - 1]) + 0.08;
+                        const maxT = (idx === state.divRowSplits.length - 1 ? 1 : state.divRowSplits[idx + 1]) - 0.08;
+
+                        updateGridReadout('h', idx);
+                        const onMove = (ev) => {
+                            const svgY = ((ev.clientY - rect.top) / rect.height) * svgH;
+                            const rawT = (svgY - pad) / innerH;
+                            state.divRowSplits[idx] = Math.max(minT, Math.min(maxT, rawT));
+                            generateModels();
+                            updateGridReadout('h', idx);
+                        };
+                        const onUp = () => {
+                            window.removeEventListener('pointermove', onMove);
+                            window.removeEventListener('pointerup', onUp);
+                        };
+                        window.addEventListener('pointermove', onMove);
+                        window.addEventListener('pointerup', onUp);
+                    });
+                });
+            }
+
+            // 2. Éditeur Radial
+            const radialContainer = document.getElementById('radial-merge-editor');
+            if (radialContainer) {
+                const n = state.divSectors;
+                const angles = state.divRadialAngles;
+                const size = 180;
+                const cx = size / 2, cy = size / 2, r = 68;
+                let svg = `<svg id="svg-radial-editor" viewBox="0 0 ${size} ${size}" class="w-44 h-44 rounded-full border border-slate-400/30 bg-slate-900/50 touch-none select-none">`;
+                svg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="rgba(20,184,166,0.08)" stroke="#64748b" stroke-width="1.5"/>`;
+
+                for (let s = 0; s < n; s++) {
+                    const deg = angles[s];
+                    const rad = (deg * Math.PI) / 180;
+                    const x2 = cx + Math.cos(rad) * r;
+                    const y2 = cy - Math.sin(rad) * r;
+                    const hx = cx + Math.cos(rad) * (r * 0.68);
+                    const hy = cy - Math.sin(rad) * (r * 0.68);
+                    const active = isRadialWallActive(s);
+
+                    svg += `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="${active ? '#14b8a6' : '#64748b'}" stroke-width="${active ? 3 : 1.2}" ${active ? '' : 'stroke-dasharray="3,3"'} stroke-linecap="round"/>`;
+                    svg += `<line data-rwall="${s}" x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="14" class="cursor-pointer"/>`;
+                    svg += `<circle data-drag-r="${s}" cx="${hx}" cy="${hy}" r="6" fill="#0d9488" stroke="#ffffff" stroke-width="1.6" class="cursor-grab"/>`;
+                }
+                if (state.divHubDiam > 0) {
+                    const hubR = Math.min(r * 0.45, (state.divHubDiam / 90) * r);
+                    svg += `<circle cx="${cx}" cy="${cy}" r="${hubR}" fill="#1e293b" stroke="#14b8a6" stroke-width="1.5"/>`;
+                }
+                svg += `</svg>`;
+                radialContainer.innerHTML = svg;
+
+                const rSvgEl = document.getElementById('svg-radial-editor');
+                const rReadoutEl = document.getElementById('radial-drag-readout');
+
+                function updateRadialReadout(s) {
+                    if (!rReadoutEl) return;
+                    const prevA = angles[(s - 1 + n) % n];
+                    const curA = angles[s];
+                    const nextA = angles[(s + 1) % n];
+                    const spanBefore = ((curA - prevA) % 360 + 360) % 360 || 360;
+                    const spanAfter = ((nextA - curA) % 360 + 360) % 360 || 360;
+                    const pctBefore = Math.round((spanBefore / 360) * 100);
+                    const pctAfter = Math.round((spanAfter / 360) * 100);
+                    rReadoutEl.textContent = `Part A : ${pctBefore}% (${spanBefore.toFixed(0)}°)  |  Part B : ${pctAfter}% (${spanAfter.toFixed(0)}°)`;
+                }
+
+                rSvgEl.querySelectorAll('[data-rwall]').forEach(el => {
+                    el.addEventListener('click', () => {
+                        const key = el.dataset.rwall;
+                        state.divClosedRadial[key] = state.divClosedRadial[key] === false ? true : false;
+                        generateModels();
+                    });
+                });
+
+                rSvgEl.querySelectorAll('[data-drag-r]').forEach(handle => {
+                    handle.addEventListener('pointerdown', (e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        const s = parseInt(handle.dataset.dragR, 10);
+                        const rect = rSvgEl.getBoundingClientRect();
+
+                        updateRadialReadout(s);
+                        const onMove = (ev) => {
+                            const px = ((ev.clientX - rect.left) / rect.width) * size - cx;
+                            const py = cy - ((ev.clientY - rect.top) / rect.height) * size;
+                            let deg = (Math.atan2(py, px) * 180) / Math.PI;
+                            if (deg < 0) deg += 360;
+
+                            const prevA = angles[(s - 1 + n) % n];
+                            const nextA = angles[(s + 1) % n];
+                            const span = ((nextA - prevA) % 360 + 360) % 360 || 360;
+                            const rel = ((deg - prevA) % 360 + 360) % 360;
+                            const clampedRel = Math.max(12, Math.min(span - 12, rel));
+                            state.divRadialAngles[s] = (prevA + clampedRel) % 360;
+                            generateModels();
+                            updateRadialReadout(s);
+                        };
+                        const onUp = () => {
+                            window.removeEventListener('pointermove', onMove);
+                            window.removeEventListener('pointerup', onUp);
+                        };
+                        window.addEventListener('pointermove', onMove);
+                        window.addEventListener('pointerup', onUp);
+                    });
+                });
+            }
+        }
+
+        function buildDividerGeometry(innerPoly, height, yBase = 0) {
+            if (state.divType === 'none' || !innerPoly || innerPoly.length < 3 || height <= 0.5) return null;
+
+            const fitClearance = state.divRemovable ? 0.25 : 0.0;
+            const clipBoundary = offsetPolygon(innerPoly, -fitClearance);
+            if (clipBoundary.length < 3) return null;
+
+            const bounds = getInnerBounds(clipBoundary);
+            const halfT = state.divThickness / 2;
+            const clipper = new ClipperLib.Clipper();
+            const wallPaths = new ClipperLib.Paths();
+
+            function addRectBar(x0, y0, x1, y1) {
+                wallPaths.push([
+                    { X: Math.round(x0 * CLIPPER_SCALE), Y: Math.round(y0 * CLIPPER_SCALE) },
+                    { X: Math.round(x1 * CLIPPER_SCALE), Y: Math.round(y0 * CLIPPER_SCALE) },
+                    { X: Math.round(x1 * CLIPPER_SCALE), Y: Math.round(y1 * CLIPPER_SCALE) },
+                    { X: Math.round(x0 * CLIPPER_SCALE), Y: Math.round(y1 * CLIPPER_SCALE) }
+                ]);
+            }
+
+            if (state.divType === 'grid') {
+                syncDividerSplits();
+                const cols = state.divCols;
+                const rows = state.divRows;
+                const xCoords = [bounds.minX, ...state.divColSplits.map(t => bounds.minX + t * bounds.spanX), bounds.maxX];
+                const yCoords = [bounds.maxY, ...state.divRowSplits.map(t => bounds.maxY - t * bounds.spanY), bounds.minY];
+
+                for (let c = 0; c < cols - 1; c++) {
+                    const x = xCoords[c + 1];
+                    for (let r = 0; r < rows; r++) {
+                        if (!isVWallActive(c, r)) continue;
+                        const yTop = yCoords[r] + (r === 0 ? 2 : halfT);
+                        const yBot = yCoords[r + 1] - (r === rows - 1 ? 2 : halfT);
+                        addRectBar(x - halfT, yBot, x + halfT, yTop);
+                    }
+                }
+                for (let r = 0; r < rows - 1; r++) {
+                    const y = yCoords[r + 1];
+                    for (let c = 0; c < cols; c++) {
+                        if (!isHWallActive(c, r)) continue;
+                        const xLeft = xCoords[c] - (c === 0 ? 2 : halfT);
+                        const xRight = xCoords[c + 1] + (c === cols - 1 ? 2 : halfT);
+                        addRectBar(xLeft, y - halfT, xRight, y + halfT);
+                    }
+                }
+            } else if (state.divType === 'radial') {
+                syncDividerSplits();
+                const maxR = Math.hypot(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
+                const hubR = state.divHubDiam / 2;
+                const rStart = hubR > 0.5 ? Math.max(0.2, hubR - halfT * 0.5) : 0;
+
+                for (let s = 0; s < state.divSectors; s++) {
+                    if (!isRadialWallActive(s)) continue;
+                    const ang = (state.divRadialAngles[s] * Math.PI) / 180;
+                    const dx = Math.cos(ang), dy = Math.sin(ang);
+                    const nx = -dy * halfT, ny = dx * halfT;
+                    const sx = dx * rStart, sy = dy * rStart;
+                    const ex = dx * maxR, ey = dy * maxR;
+                    wallPaths.push([
+                        { X: Math.round((sx + nx) * CLIPPER_SCALE), Y: Math.round((sy + ny) * CLIPPER_SCALE) },
+                        { X: Math.round((ex + nx) * CLIPPER_SCALE), Y: Math.round((ey + ny) * CLIPPER_SCALE) },
+                        { X: Math.round((ex - nx) * CLIPPER_SCALE), Y: Math.round((ey - ny) * CLIPPER_SCALE) },
+                        { X: Math.round((sx - nx) * CLIPPER_SCALE), Y: Math.round((sy - ny) * CLIPPER_SCALE) }
+                    ]);
+                }
+                if (hubR > 0.5) {
+                    const segs = 48;
+                    const outerRing = [];
+                    for (let i = 0; i < segs; i++) {
+                        const a = (i / segs) * Math.PI * 2;
+                        outerRing.push({ X: Math.round(Math.cos(a) * (hubR + halfT) * CLIPPER_SCALE), Y: Math.round(Math.sin(a) * (hubR + halfT) * CLIPPER_SCALE) });
+                    }
+                    wallPaths.push(outerRing);
+                }
+            }
+
+            if (wallPaths.length === 0) return null;
+
+            const mergedWalls = new ClipperLib.Paths();
+            clipper.AddPaths(wallPaths, ClipperLib.PolyType.ptSubject, true);
+            clipper.Execute(ClipperLib.ClipType.ctUnion, mergedWalls, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+
+            if (state.divType === 'radial' && state.divHubDiam > 1.0) {
+                const hubHoleR = Math.max(0.5, state.divHubDiam / 2 - halfT);
+                const holePath = [];
+                for (let i = 0; i < 48; i++) {
+                    const a = (i / 48) * Math.PI * 2;
+                    holePath.push({ X: Math.round(Math.cos(a) * hubHoleR * CLIPPER_SCALE), Y: Math.round(Math.sin(a) * hubHoleR * CLIPPER_SCALE) });
+                }
+                const cHole = new ClipperLib.Clipper();
+                cHole.AddPaths(mergedWalls, ClipperLib.PolyType.ptSubject, true);
+                cHole.AddPath(holePath, ClipperLib.PolyType.ptClip, true);
+                cHole.Execute(ClipperLib.ClipType.ctDifference, mergedWalls, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+            }
+
+            const finalTree = new ClipperLib.PolyTree();
+            const cFinal = new ClipperLib.Clipper();
+            const boundPath = clipBoundary.map(p => ({ X: Math.round(p.x * CLIPPER_SCALE), Y: Math.round(p.y * CLIPPER_SCALE) }));
+            cFinal.AddPaths(mergedWalls, ClipperLib.PolyType.ptSubject, true);
+            cFinal.AddPath(boundPath, ClipperLib.PolyType.ptClip, true);
+            cFinal.Execute(ClipperLib.ClipType.ctIntersection, finalTree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+
+            const shapes = polyTreeToShapes(finalTree);
+            if (!shapes || shapes.length === 0) return null;
+
+            const geom = new THREE.ExtrudeGeometry(shapes, {
+                depth: height,
+                bevelEnabled: false,
+                curveSegments: 16
+            });
+            geom.rotateX(-Math.PI / 2);
+            if (yBase !== 0) geom.translate(0, yBase, 0);
+            geom.computeVertexNormals();
+            return geom;
+        }
+
+        function clearGroup(grp) {
+            while (grp.children.length > 0) {
+                const m = grp.children[0];
+                grp.remove(m);
+                if (m.geometry) m.geometry.dispose();
+            }
+        }
+
+        function computeGroupMetrics(grp) {
+            let vol = 0, area = 0, tris = 0;
+            const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+            const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), cross = new THREE.Vector3();
+
+            grp.traverse(obj => {
+                if (!obj.isMesh || !obj.geometry) return;
+                const pos = obj.geometry.attributes.position;
+                const idx = obj.geometry.index;
+                const count = idx ? idx.count / 3 : pos.count / 3;
+                tris += count;
+                for (let i = 0; i < count; i++) {
+                    const i0 = idx ? idx.getX(i * 3) : i * 3;
+                    const i1 = idx ? idx.getX(i * 3 + 1) : i * 3 + 1;
+                    const i2 = idx ? idx.getX(i * 3 + 2) : i * 3 + 2;
+                    v0.fromBufferAttribute(pos, i0);
+                    v1.fromBufferAttribute(pos, i1);
+                    v2.fromBufferAttribute(pos, i2);
+                    cross.crossVectors(v1, v2);
+                    vol += v0.dot(cross) / 6;
+                    e1.subVectors(v1, v0);
+                    e2.subVectors(v2, v0);
+                    cross.crossVectors(e1, e2);
+                    area += cross.length() / 2;
+                }
+            });
+            return { volumeMm3: Math.abs(vol), areaMm2: area, triangles: Math.round(tris) };
+        }
+
+        // ==========================================
+        // 5. GÉNÉRATION COMPLÈTE (BOÎTE + SÉPARATIONS + COUVERCLE)
+        // ==========================================
+        function generateModels() {
+            let outerPoly = state.sourceType === 'svg' && state.svgText
+                ? parseSVGToPolygon(state.svgText)
+                : buildGeometricPolygon();
+
+            if (!outerPoly || outerPoly.length < 3) {
+                outerPoly = buildGeometricPolygon();
+            }
+
+            const innerPoly = offsetPolygon(outerPoly, -state.wallThickness);
+            if (innerPoly.length < 3) return;
+
+            if (state.divType === 'grid' || state.divType === 'radial') {
+                renderMergeEditors(innerPoly);
+            }
+
+            const activeClips = state.sectionCut ? [clipPlane] : [];
+            const boxMat = new THREE.MeshStandardMaterial({
+                color: new THREE.Color(state.boxColor),
+                roughness: 0.42,
+                metalness: 0.08,
+                wireframe: state.wireframe,
+                clippingPlanes: activeClips,
+                clipShadows: true,
+                side: THREE.DoubleSide
+            });
+            const divMat = new THREE.MeshStandardMaterial({
+                color: new THREE.Color(state.divRemovable ? state.divColor : state.boxColor),
+                roughness: 0.42,
+                metalness: 0.08,
+                wireframe: state.wireframe,
+                clippingPlanes: activeClips,
+                clipShadows: true,
+                side: THREE.DoubleSide
+            });
+            const lidMat = new THREE.MeshStandardMaterial({
+                color: new THREE.Color(state.lidColor),
+                roughness: 0.38,
+                metalness: 0.10,
+                wireframe: state.wireframe,
+                clippingPlanes: activeClips,
+                clipShadows: true,
+                side: THREE.DoubleSide
+            });
+
+            const innerH = Math.max(2, state.boxHeight - state.bottomThickness);
+
+            // 1. CORPS DE LA BOÎTE
+            clearGroup(boxGroup);
+            const clear = state.clearance;
+            const skirtT = state.skirtThickness;
+            const topT = state.lidTopThickness;
+            const overlapH = Math.min(state.overlapHeight, state.boxHeight - 3);
+
+            const bottomMesh = new THREE.Mesh(createExtrudedPlateGeometry(outerPoly, state.bottomThickness, 0), boxMat);
+            bottomMesh.castShadow = bottomMesh.receiveShadow = true;
+            boxGroup.add(bottomMesh);
+
+            const wallMesh = new THREE.Mesh(createExtrudedWallGeometry(outerPoly, innerPoly, innerH, state.bottomThickness), boxMat);
+            wallMesh.castShadow = wallMesh.receiveShadow = true;
+            boxGroup.add(wallMesh);
+
+            // 2. SÉPARATIONS INTÉRIEURES
+            clearGroup(dividerGroup);
+            let maxClearDivH = innerH;
+            if (state.overlapType === 'inner') {
+                maxClearDivH = Math.max(3, innerH - overlapH - 0.5);
+            }
+            const actualDivH = Math.max(2, maxClearDivH * (state.divHeightPct / 100));
+
+            const divGeom = buildDividerGeometry(innerPoly, actualDivH, 0);
+            if (divGeom) {
+                const divMesh = new THREE.Mesh(divGeom, divMat);
+                divMesh.castShadow = divMesh.receiveShadow = true;
+                dividerGroup.add(divMesh);
+            }
+
+            document.getElementById('btn-export-dividers').classList.toggle('hidden', !divGeom || !state.divRemovable);
+
+            // 3. COUVERCLE (OVERLAP EXTÉRIEUR / INTÉRIEUR)
+            clearGroup(lidGroup);
+            const lidPivotGroup = new THREE.Group();
+            lidGroup.add(lidPivotGroup);
+
+            const outerBounds = getPolyBounds2D(outerPoly);
+
+            function addGeomOrArray(geomOrList, mat) {
+                const list = Array.isArray(geomOrList) ? geomOrList : [geomOrList];
+                for (const g of list) {
+                    if (!g || !g.attributes || !g.attributes.position) continue;
+                    const m = new THREE.Mesh(g, mat);
+                    m.castShadow = m.receiveShadow = true;
+                    lidPivotGroup.add(m);
+                }
+            }
+
+            if (state.overlapType === 'outer') {
+                const skirtInnerPoly = offsetPolygon(outerPoly, clear);
+                const skirtOuterPoly = offsetPolygon(outerPoly, clear + skirtT);
+
+                addGeomOrArray(createMarkedLidCapGeometry(skirtOuterPoly, topT, overlapH, outerPoly), lidMat);
+                const lidSkirt = new THREE.Mesh(createExtrudedWallGeometry(skirtOuterPoly, skirtInnerPoly, overlapH, 0), lidMat);
+                lidSkirt.castShadow = lidSkirt.receiveShadow = true;
+                lidPivotGroup.add(lidSkirt);
+            } else if (state.overlapType === 'inner') {
+                const plugOuterPoly = offsetPolygon(innerPoly, -clear);
+                const plugInnerPoly = offsetPolygon(innerPoly, -(clear + skirtT));
+
+                addGeomOrArray(createMarkedLidCapGeometry(outerPoly, topT, overlapH, innerPoly), lidMat);
+
+                if (plugOuterPoly.length >= 3) {
+                    const lidPlug = new THREE.Mesh(
+                        plugInnerPoly.length >= 3
+                            ? createExtrudedWallGeometry(plugOuterPoly, plugInnerPoly, overlapH, 0)
+                            : createExtrudedPlateGeometry(plugOuterPoly, overlapH, 0),
+                        lidMat
+                    );
+                    lidPlug.castShadow = lidPlug.receiveShadow = true;
+                    lidPivotGroup.add(lidPlug);
+                }
+            }
+
+            // Dimensions intérieures utiles & volume
+            const innerAreaMm2 = Math.abs(polygonArea(innerPoly));
+            const availMl = (innerAreaMm2 * innerH) / 1000;
+            document.getElementById('val-inner-height').textContent = formatDim(innerH);
+            document.getElementById('val-inner-volume').textContent = availMl >= 1000
+                ? `${availMl.toFixed(0)} mL (${(availMl / 1000).toFixed(2)} L)`
+                : `${availMl.toFixed(0)} mL`;
+
+            // Positionnement selon le mode de vue
+            const bbox = new THREE.Box3().setFromObject(boxGroup);
+            const spanX = (bbox.max.x - bbox.min.x) || 80;
+            const spanZ = (bbox.max.z - bbox.min.z) || 80;
+            const totalLidH = overlapH + topT;
+
+            if (state.viewMode === 'exploded') {
+                boxGroup.position.set(0, 0, 0);
+                dividerGroup.position.set(0, state.divRemovable ? state.boxHeight + 14 : state.bottomThickness, 0);
+                const lidOffsetY = state.divRemovable ? state.boxHeight + actualDivH + 34 : state.boxHeight + 22;
+                lidGroup.position.set(0, lidOffsetY, 0);
+                lidGroup.rotation.set(0, 0, 0);
+            } else if (state.viewMode === 'closed') {
+                boxGroup.position.set(0, 0, 0);
+                dividerGroup.position.set(0, state.bottomThickness, 0);
+                lidGroup.rotation.set(0, 0, 0);
+                // En vue fermée, la base du dessus du couvercle (y = overlapH en repère local) repose
+                // exactement sur le sommet des parois de la boîte (y = state.boxHeight) avec un léger jeu vertical (0.15 mm)
+                lidGroup.position.set(0, state.boxHeight - overlapH + 0.15, 0);
+            } else if (state.viewMode === 'plate') {
+                const gap = 14;
+                const placeLidOnPlate = (xPos) => {
+                    lidGroup.rotation.set(Math.PI, 0, 0);
+                    lidGroup.position.set(xPos, totalLidH, 0);
+                };
+
+                if (divGeom && state.divRemovable) {
+                    const step = spanX + gap;
+                    boxGroup.position.set(-step, 0, 0);
+                    dividerGroup.position.set(0, 0, 0);
+                    placeLidOnPlate(step);
+                } else {
+                    const offset = (spanX / 2) + 8;
+                    boxGroup.position.set(-offset, 0, 0);
+                    dividerGroup.position.set(-offset, state.bottomThickness, 0);
+                    placeLidOnPlate(offset);
+                }
+            }
+
+            // Estimations d'impression 3D
+            const mBox = computeGroupMetrics(boxGroup);
+            const mDiv = computeGroupMetrics(dividerGroup);
+            const mLid = computeGroupMetrics(lidGroup);
+            const totalTris = mBox.triangles + mDiv.triangles + mLid.triangles;
+            const totalVolMm3 = mBox.volumeMm3 + mDiv.volumeMm3 + mLid.volumeMm3;
+
+            // Calculs basés sur du PLA (densité ~1.24 g/cm³, remplissage ~20% + périmètres) et ~25 $/kg
+            const effectiveVolCm3 = (totalVolMm3 / 1000) * 0.65;
+            const weightGrams = effectiveVolCm3 * 1.24;
+            const estMinutes = Math.max(1, Math.round(weightGrams * 2.1 + 8));
+            const estCost = (weightGrams / 1000) * 25.0;
+
+            const hours = Math.floor(estMinutes / 60);
+            const mins = estMinutes % 60;
+            const timeLabel = hours > 0 ? `~${hours} h ${mins.toString().padStart(2, '0')} min` : `~${mins} min`;
+
+            document.getElementById('est-weight').innerHTML = `<span>~${weightGrams.toFixed(1)} g</span>`;
+            document.getElementById('est-time').innerHTML = `<span>${timeLabel}</span>`;
+            document.getElementById('est-cost').innerHTML = `<span>~${estCost.toFixed(2)} $</span>`;
+            document.getElementById('poly-count').textContent = `${totalTris.toLocaleString('fr-FR')} triangles`;
+
+            updateClipPlane(spanX, spanZ);
+        }
+
+        function buildGroupCrossSectionGeometry(grp, plane) {
+            const segments = [];
+            const vA = new THREE.Vector3();
+            const vB = new THREE.Vector3();
+            const vC = new THREE.Vector3();
+            const rel = new THREE.Vector3();
+
+            // Repère orthonormé 2D sur le plan de coupe
+            const n = plane.normal.clone().normalize();
+            const origin = n.clone().multiplyScalar(-plane.constant);
+            const upRef = Math.abs(n.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+            const uAxis = new THREE.Vector3().crossVectors(upRef, n).normalize();
+            const vAxis = new THREE.Vector3().crossVectors(n, uAxis).normalize();
+
+            function projectToPlane2D(p3) {
+                rel.subVectors(p3, origin);
+                return { u: rel.dot(uAxis), v: rel.dot(vAxis) };
+            }
+
+            function interpPoint(p1, d1, p2, d2) {
+                const t = d1 / (d1 - d2);
+                const p3 = new THREE.Vector3(
+                    p1.x + t * (p2.x - p1.x),
+                    p1.y + t * (p2.y - p1.y),
+                    p1.z + t * (p2.z - p1.z)
+                );
+                return projectToPlane2D(p3);
+            }
+
+            grp.updateMatrixWorld(true);
+            grp.traverse(obj => {
+                if (!obj.isMesh || !obj.geometry) return;
+                const matrix = obj.matrixWorld;
+                const geom = obj.geometry;
+                const posAttr = geom.attributes.position;
+                const indexAttr = geom.index;
+                const triCount = indexAttr ? indexAttr.count / 3 : posAttr.count / 3;
+
+                for (let i = 0; i < triCount; i++) {
+                    const i0 = indexAttr ? indexAttr.getX(i * 3) : i * 3;
+                    const i1 = indexAttr ? indexAttr.getX(i * 3 + 1) : i * 3 + 1;
+                    const i2 = indexAttr ? indexAttr.getX(i * 3 + 2) : i * 3 + 2;
+
+                    vA.fromBufferAttribute(posAttr, i0).applyMatrix4(matrix);
+                    vB.fromBufferAttribute(posAttr, i1).applyMatrix4(matrix);
+                    vC.fromBufferAttribute(posAttr, i2).applyMatrix4(matrix);
+
+                    const dA = plane.distanceToPoint(vA);
+                    const dB = plane.distanceToPoint(vB);
+                    const dC = plane.distanceToPoint(vC);
+
+                    if ((dA > 0 && dB > 0 && dC > 0) || (dA < 0 && dB < 0 && dC < 0)) continue;
+
+                    const pts = [];
+                    if ((dA >= 0 && dB < 0) || (dA < 0 && dB >= 0)) pts.push(interpPoint(vA, dA, vB, dB));
+                    if ((dB >= 0 && dC < 0) || (dB < 0 && dC >= 0)) pts.push(interpPoint(vB, dB, vC, dC));
+                    if ((dC >= 0 && dA < 0) || (dC < 0 && dA >= 0)) pts.push(interpPoint(vC, dC, vA, dA));
+
+                    if (pts.length === 2) {
+                        const du = pts[1].u - pts[0].u;
+                        const dv = pts[1].v - pts[0].v;
+                        if (du * du + dv * dv > 1e-8) segments.push([pts[0], pts[1]]);
+                    }
+                }
+            });
+
+            if (segments.length < 3) return null;
+
+            const used = new Uint8Array(segments.length);
+            const loops = [];
+            const epsSq = 1e-4;
+
+            for (let i = 0; i < segments.length; i++) {
+                if (used[i]) continue;
+                used[i] = 1;
+                const loop = [segments[i][0], segments[i][1]];
+                let extended = true;
+                while (extended) {
+                    extended = false;
+                    const tail = loop[loop.length - 1];
+                    for (let j = 0; j < segments.length; j++) {
+                        if (used[j]) continue;
+                        const s0 = segments[j][0], s1 = segments[j][1];
+                        const d0 = (tail.u - s0.u) ** 2 + (tail.v - s0.v) ** 2;
+                        const d1 = (tail.u - s1.u) ** 2 + (tail.v - s1.v) ** 2;
+                        if (d0 < epsSq) {
+                            used[j] = 1;
+                            loop.push(s1);
+                            extended = true;
+                            break;
+                        } else if (d1 < epsSq) {
+                            used[j] = 1;
+                            loop.push(s0);
+                            extended = true;
+                            break;
+                        }
+                    }
+                }
+                if (loop.length >= 3) loops.push(loop);
+            }
+
+            const parsedLoops = loops.map(pts => {
+                const vecs = pts.map(p => new THREE.Vector2(p.u, p.v));
+                const area = THREE.ShapeUtils.area(vecs);
+                return { pts, vecs, absArea: Math.abs(area) };
+            }).filter(l => l.absArea > 0.05);
+
+            if (parsedLoops.length === 0) return null;
+
+            // Fusionner les contours 2D via Clipper (ctUnion + pftEvenOdd) afin d'éliminer
+            // les arêtes internes coplanaires (ex: jonction dessus/jupe du couvercle) et les triangles parasites
+            const clipperPaths = parsedLoops.map(l =>
+                l.pts.map(p => ({
+                    X: Math.round(p.u * CLIPPER_SCALE),
+                    Y: Math.round(p.v * CLIPPER_SCALE)
+                }))
+            );
+            const unionClipper = new ClipperLib.Clipper();
+            const unionTree = new ClipperLib.PolyTree();
+            unionClipper.AddPaths(clipperPaths, ClipperLib.PolyType.ptSubject, true);
+            unionClipper.Execute(
+                ClipperLib.ClipType.ctUnion,
+                unionTree,
+                ClipperLib.PolyFillType.pftEvenOdd,
+                ClipperLib.PolyFillType.pftEvenOdd
+            );
+
+            const shapes = polyTreeToShapes(unionTree);
+            if (shapes.length === 0) return null;
+
+            const shapeGeom = new THREE.ShapeGeometry(shapes);
+            const sPos = shapeGeom.attributes.position;
+            const sUv = shapeGeom.attributes.uv;
+            const pWorld = new THREE.Vector3();
+            for (let i = 0; i < sPos.count; i++) {
+                const uVal = sPos.getX(i);
+                const vVal = sPos.getY(i);
+                pWorld.copy(origin)
+                    .addScaledVector(uAxis, uVal)
+                    .addScaledVector(vAxis, vVal)
+                    .addScaledVector(n, -0.01);
+                sPos.setXYZ(i, pWorld.x, pWorld.y, pWorld.z);
+                sUv.setXY(i, uVal, vVal);
+            }
+            sPos.needsUpdate = true;
+            sUv.needsUpdate = true;
+            shapeGeom.computeVertexNormals();
+            return shapeGeom;
+        }
+
+        function updateClipPlane(spanX = 90, spanZ = 90) {
+            const pct = parseFloat(document.getElementById('inp-clip-pos').value) || 0;
+            const rotDeg = parseFloat(document.getElementById('inp-clip-rot').value) || 0;
+            document.getElementById('val-clip-pos').textContent = `${pct}%`;
+            document.getElementById('val-clip-rot').textContent = `${rotDeg}°`;
+
+            const rotRad = (rotDeg * Math.PI) / 180;
+            clipPlane.normal.set(-Math.cos(rotRad), 0, -Math.sin(rotRad)).normalize();
+
+            const effectiveSpan = Math.abs(Math.cos(rotRad)) * spanX + Math.abs(Math.sin(rotRad)) * spanZ;
+            const maxSpan = state.viewMode === 'plate' ? effectiveSpan * 1.4 : effectiveSpan * 0.65;
+            clipPlane.constant = (pct / 100) * maxSpan;
+
+            clearGroup(sectionCapGroup);
+            if (!state.sectionCut || state.wireframe) return;
+
+            const boxCapGeom = buildGroupCrossSectionGeometry(boxGroup, clipPlane);
+            if (boxCapGeom) sectionCapGroup.add(new THREE.Mesh(boxCapGeom, boxCapMat));
+
+            const divCapGeom = buildGroupCrossSectionGeometry(dividerGroup, clipPlane);
+            if (divCapGeom) sectionCapGroup.add(new THREE.Mesh(divCapGeom, state.divRemovable ? divCapMat : boxCapMat));
+
+            const lidCapGeom = buildGroupCrossSectionGeometry(lidGroup, clipPlane);
+            if (lidCapGeom) sectionCapGroup.add(new THREE.Mesh(lidCapGeom, lidCapMat));
+        }
+
+        function refreshAllSliderLabels() {
+            document.getElementById('val-width').textContent = formatDim(state.width);
+            document.getElementById('val-depth').textContent = formatDim(state.depth);
+            document.getElementById('val-radius').textContent = formatDim(state.cornerRadius);
+            document.getElementById('val-svg-size').textContent = formatDim(state.svgMaxSize);
+            document.getElementById('val-svg-smooth').textContent = formatDim(state.svgSmooth);
+            document.getElementById('val-box-height').textContent = formatDim(state.boxHeight);
+            document.getElementById('val-wall').textContent = formatDim(state.wallThickness);
+            document.getElementById('val-bottom').textContent = formatDim(state.bottomThickness);
+            document.getElementById('val-div-cols').textContent = state.divCols;
+            document.getElementById('val-div-rows').textContent = state.divRows;
+            document.getElementById('val-div-sectors').textContent = state.divSectors;
+            document.getElementById('val-div-hub').textContent = formatDim(state.divHubDiam);
+            document.getElementById('val-div-thick').textContent = formatDim(state.divThickness);
+            document.getElementById('val-div-height').textContent = `${state.divHeightPct}%`;
+            document.getElementById('val-overlap-h').textContent = formatDim(state.overlapHeight);
+            document.getElementById('val-lid-top').textContent = formatDim(state.lidTopThickness);
+            document.getElementById('val-skirt-wall').textContent = formatDim(state.skirtThickness);
+            document.getElementById('val-clearance').textContent = formatDim(state.clearance);
+            document.getElementById('val-outline-width').textContent = formatDim(state.lidOutlineWidth);
+            document.getElementById('val-mark-size').textContent = `${state.lidMarkSize}%`;
+            document.getElementById('val-mark-depth').textContent = formatDim(state.lidMarkDepth);
+            document.getElementById('val-mark-rot').textContent = `${state.lidMarkRot}°`;
+        }
+
+        // ==========================================
+        // 6. EXPORT STL & OBJ
+        // ==========================================
+        function exportGroupToSTL(grp, filename) {
+            const exporter = new THREE.STLExporter();
+            const exportScene = new THREE.Scene();
+
+            grp.updateMatrixWorld(true);
+            grp.traverse(obj => {
+                if (!obj.isMesh || !obj.geometry) return;
+                const clone = obj.geometry.clone();
+                clone.applyMatrix4(obj.matrixWorld);
+                clone.rotateX(Math.PI / 2);
+                exportScene.add(new THREE.Mesh(clone));
+            });
+
+            const result = exporter.parse(exportScene, { binary: true });
+            const blob = new Blob([result], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast(`Exporté : ${filename}`);
+        }
+
+        function exportPlateToSTL() {
+            const prevMode = state.viewMode;
+            if (prevMode !== 'plate') {
+                state.viewMode = 'plate';
+                generateModels();
+            }
+            const combined = new THREE.Group();
+            combined.add(boxGroup.clone());
+            if (dividerGroup.children.length > 0) combined.add(dividerGroup.clone());
+            combined.add(lidGroup.clone());
+            exportGroupToSTL(combined, 'boite_et_couvercle_plateau.stl');
+
+            if (prevMode !== 'plate') {
+                state.viewMode = prevMode;
+                generateModels();
+            }
+        }
+
+        function exportPlateToOBJ() {
+            const prevMode = state.viewMode;
+            if (prevMode !== 'plate') {
+                state.viewMode = 'plate';
+                generateModels();
+            }
+            const lines = ['# Générateur de Boîtes 3D - Export Multi-couleurs OBJ'];
+            let vOffset = 1;
+
+            const parts = [
+                { name: 'boite', group: boxGroup, hex: state.boxColor },
+                ...(dividerGroup.children.length > 0 ? [{ name: 'separations', group: dividerGroup, hex: state.divRemovable ? state.divColor : state.boxColor }] : []),
+                { name: 'couvercle', group: lidGroup, hex: state.lidColor }
+            ];
+
+            for (const p of parts) {
+                const col = new THREE.Color(p.hex);
+                lines.push(`o ${p.name}`);
+                lines.push(`g ${p.name}_${p.hex.replace('#', '')}`);
+                p.group.updateMatrixWorld(true);
+                p.group.traverse(obj => {
+                    if (!obj.isMesh || !obj.geometry) return;
+                    const g = obj.geometry.clone();
+                    g.applyMatrix4(obj.matrixWorld);
+                    g.rotateX(Math.PI / 2);
+                    const pos = g.attributes.position;
+                    const idx = g.index;
+                    for (let i = 0; i < pos.count; i++) {
+                        lines.push(`v ${pos.getX(i).toFixed(4)} ${pos.getY(i).toFixed(4)} ${pos.getZ(i).toFixed(4)} ${col.r.toFixed(4)} ${col.g.toFixed(4)} ${col.b.toFixed(4)}`);
+                    }
+                    const triCount = idx ? idx.count / 3 : pos.count / 3;
+                    for (let t = 0; t < triCount; t++) {
+                        const i0 = (idx ? idx.getX(t * 3) : t * 3) + vOffset;
+                        const i1 = (idx ? idx.getX(t * 3 + 1) : t * 3 + 1) + vOffset;
+                        const i2 = (idx ? idx.getX(t * 3 + 2) : t * 3 + 2) + vOffset;
+                        lines.push(`f ${i0} ${i1} ${i2}`);
+                    }
+                    vOffset += pos.count;
+                    g.dispose();
+                });
+            }
+
+            const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'boite_et_couvercle_couleurs.obj';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast('Exporté : boite_et_couvercle_couleurs.obj');
+
+            if (prevMode !== 'plate') {
+                state.viewMode = prevMode;
+                generateModels();
+            }
+        }
+
+        // ==========================================
+        // 7. ÉCOUTEURS D'ÉVÉNEMENTS UI
+        // ==========================================
+        document.querySelectorAll('.accordion-trigger').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = document.getElementById(btn.dataset.target);
+                const arrow = btn.querySelector('.accordion-arrow');
+                target.classList.toggle('open');
+                arrow.classList.toggle('open');
+            });
+        });
+
+        // Source : Formes 2D vs SVG
+        document.getElementById('btn-source-geom').addEventListener('click', () => {
+            state.sourceType = 'geom';
+            document.getElementById('btn-source-geom').className = 'py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
+            document.getElementById('btn-source-svg').className = 'py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
+            document.getElementById('panel-geom').classList.remove('hidden');
+            document.getElementById('panel-svg').classList.add('hidden');
+            generateModels();
+        });
+
+        document.getElementById('btn-source-svg').addEventListener('click', () => {
+            state.sourceType = 'svg';
+            document.getElementById('btn-source-svg').className = 'py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
+            document.getElementById('btn-source-geom').className = 'py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
+            document.getElementById('panel-svg').classList.remove('hidden');
+            document.getElementById('panel-geom').classList.add('hidden');
+            if (!state.svgText) state.svgText = SVG_PRESETS.shield;
+            generateModels();
+        });
+
+        // Sélection forme 2D
+        document.querySelectorAll('.shape-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.shape-btn').forEach(b => {
+                    b.className = 'shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition';
+                });
+                btn.className = 'shape-btn py-2 px-2 rounded-xl bg-teal-500/20 border border-teal-400 text-teal-700 dark:text-teal-300 font-semibold transition';
+                state.shapeType = btn.dataset.shape;
+
+                const isPoly = ['hexagon', 'octagon', 'star', 'heart'].includes(state.shapeType);
+                document.getElementById('ctrl-depth').classList.toggle('hidden', isPoly);
+                document.getElementById('ctrl-radius').classList.toggle('hidden', state.shapeType === 'circle');
+                generateModels();
+            });
+        });
+
+        // Import fichier SVG & glisser-déposer
+        function handleSVGFile(file) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                state.svgText = ev.target.result;
+                document.getElementById('lbl-svg-name').textContent = `Fichier : ${file.name}`;
+                generateModels();
+                showToast(`SVG importé : ${file.name}`);
+            };
+            reader.readAsText(file);
+        }
+
+        document.getElementById('inp-svg-file').addEventListener('change', (e) => handleSVGFile(e.target.files?.[0]));
+        const dropzone = document.getElementById('svg-dropzone');
+        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('border-teal-400'); });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-teal-400'));
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('border-teal-400');
+            handleSVGFile(e.dataTransfer.files?.[0]);
+        });
+
+        document.querySelectorAll('.svg-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.svgText = SVG_PRESETS[btn.dataset.preset];
+                document.getElementById('lbl-svg-name').textContent = `Exemple : ${btn.textContent}`;
+                generateModels();
+            });
+        });
+
+        // Curseurs numériques
+        const sliderBindings = [
+            ['inp-width', 'width'],
+            ['inp-depth', 'depth'],
+            ['inp-radius', 'cornerRadius'],
+            ['inp-svg-size', 'svgMaxSize'],
+            ['inp-svg-smooth', 'svgSmooth'],
+            ['inp-box-height', 'boxHeight'],
+            ['inp-wall', 'wallThickness'],
+            ['inp-bottom', 'bottomThickness'],
+            ['inp-div-cols', 'divCols'],
+            ['inp-div-rows', 'divRows'],
+            ['inp-div-sectors', 'divSectors'],
+            ['inp-div-hub', 'divHubDiam'],
+            ['inp-div-thick', 'divThickness'],
+            ['inp-div-height', 'divHeightPct'],
+            ['inp-overlap-h', 'overlapHeight'],
+            ['inp-lid-top', 'lidTopThickness'],
+            ['inp-skirt-wall', 'skirtThickness'],
+            ['inp-clearance', 'clearance'],
+            ['inp-outline-width', 'lidOutlineWidth'],
+            ['inp-mark-size', 'lidMarkSize'],
+            ['inp-mark-depth', 'lidMarkDepth'],
+            ['inp-mark-rot', 'lidMarkRot']
+        ];
+
+        sliderBindings.forEach(([id, key]) => {
+            document.getElementById(id).addEventListener('input', (e) => {
+                state[key] = parseFloat(e.target.value);
+                if (key === 'divCols') state.divClosedVWalls = {};
+                if (key === 'divRows') state.divClosedHWalls = {};
+                if (key === 'divSectors') state.divClosedRadial = {};
+                refreshAllSliderLabels();
+                generateModels();
+            });
+        });
+
+        // Séparations intérieures (Aucune / Grille / Radial)
+        function setDividerType(type) {
+            state.divType = type;
+            ['none', 'grid', 'radial'].forEach(t => {
+                const btn = document.getElementById(`btn-div-${t}`);
+                if (t === type) {
+                    btn.className = 'py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
+                } else {
+                    btn.className = 'py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
+                }
+            });
+            document.getElementById('div-controls').classList.toggle('hidden', type === 'none');
+            document.getElementById('div-grid-controls').classList.toggle('hidden', type !== 'grid');
+            document.getElementById('div-radial-controls').classList.toggle('hidden', type !== 'radial');
+            generateModels();
+        }
+
+        document.getElementById('btn-div-none').addEventListener('click', () => setDividerType('none'));
+        document.getElementById('btn-div-grid').addEventListener('click', () => setDividerType('grid'));
+        document.getElementById('btn-div-radial').addEventListener('click', () => setDividerType('radial'));
+
+        document.getElementById('btn-reset-grid-cells').addEventListener('click', () => {
+            state.divClosedVWalls = {};
+            state.divClosedHWalls = {};
+            state.divColSplits = Array.from({ length: Math.max(0, state.divCols - 1) }, (_, i) => (i + 1) / state.divCols);
+            state.divRowSplits = Array.from({ length: Math.max(0, state.divRows - 1) }, (_, i) => (i + 1) / state.divRows);
+            const readout = document.getElementById('grid-drag-readout');
+            if (readout) readout.textContent = '';
+            generateModels();
+        });
+
+        document.getElementById('btn-reset-radial-sectors').addEventListener('click', () => {
+            state.divClosedRadial = {};
+            state.divRadialAngles = Array.from({ length: state.divSectors }, (_, i) => (i * 360) / state.divSectors);
+            const readout = document.getElementById('radial-drag-readout');
+            if (readout) readout.textContent = '';
+            generateModels();
+        });
+
+        document.getElementById('chk-div-removable').addEventListener('change', (e) => {
+            state.divRemovable = e.target.checked;
+            document.getElementById('div-color-wrap').classList.toggle('hidden', !state.divRemovable);
+            generateModels();
+        });
+
+        document.getElementById('inp-div-color').addEventListener('input', (e) => {
+            state.divColor = e.target.value;
+            generateModels();
+        });
+
+        document.getElementById('inp-box-color').addEventListener('input', (e) => { state.boxColor = e.target.value; generateModels(); });
+        document.getElementById('inp-lid-color').addEventListener('input', (e) => { state.lidColor = e.target.value; generateModels(); });
+
+        // Marquage Texte & Logo SVG sur le dessus du couvercle
+        document.getElementById('inp-lid-mark-type').addEventListener('change', (e) => {
+            state.lidMarkType = e.target.value;
+            document.getElementById('lid-mark-controls').classList.toggle('hidden', state.lidMarkType === 'none');
+            document.getElementById('lid-mark-text-wrap').classList.toggle('hidden', state.lidMarkType !== 'text');
+            document.getElementById('lid-mark-logo-wrap').classList.toggle('hidden', state.lidMarkType !== 'logo');
+            generateModels();
+        });
+
+        function setLidMarkMode(mode) {
+            state.lidMarkMode = mode;
+            ['engrave', 'outline', 'emboss'].forEach(m => {
+                const btn = document.getElementById(`btn-mark-${m}`);
+                if (m === mode) {
+                    btn.className = 'py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
+                } else {
+                    btn.className = 'py-1.5 rounded-full transition text-slate-700 dark:text-slate-200';
+                }
+            });
+            document.getElementById('lid-mark-outline-wrap').classList.toggle('hidden', mode !== 'outline');
+            generateModels();
+        }
+
+        document.getElementById('btn-mark-engrave').addEventListener('click', () => setLidMarkMode('engrave'));
+        document.getElementById('btn-mark-outline').addEventListener('click', () => setLidMarkMode('outline'));
+        document.getElementById('btn-mark-emboss').addEventListener('click', () => setLidMarkMode('emboss'));
+
+        document.getElementById('inp-lid-mark-text').addEventListener('input', (e) => {
+            state.lidMarkText = e.target.value;
+            generateModels();
+        });
+        document.getElementById('inp-lid-mark-font').addEventListener('change', (e) => {
+            state.lidMarkFont = e.target.value;
+            loadVectorFont(state.lidMarkFont, () => generateModels());
+        });
+        document.getElementById('chk-logo-invert').addEventListener('change', (e) => {
+            state.lidLogoInvert = e.target.checked;
+            generateModels();
+        });
+
+        document.getElementById('inp-lid-logo-file').addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            if (!file.name.toLowerCase().endsWith('.svg') && file.type !== 'image/svg+xml') {
+                showToast('Veuillez sélectionner un fichier SVG (.svg)');
+                e.target.value = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const parser = new DOMParser();
+                    const doc = parser.parseFromString(ev.target.result, 'image/svg+xml');
+                    const svgEl = doc.querySelector('svg');
+                    if (!svgEl) {
+                        showToast('Fichier SVG invalide');
+                        return;
+                    }
+                    state.lidSvgRawText = ev.target.result;
+                    document.getElementById('lbl-upload-logo').textContent = `SVG : ${file.name}`;
+                    generateModels();
+                    showToast(`SVG vectoriel chargé : ${file.name}`);
+                } catch (err) {
+                    showToast('Erreur de décodage du SVG');
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        // Type de couvercle (Overlap Extérieur / Intérieur)
+        function setLidType(type) {
+            state.overlapType = type;
+            document.querySelectorAll('.lid-type-btn').forEach(btn => {
+                btn.className = 'lid-type-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
+            });
+            const activeBtn = document.getElementById(`btn-overlap-${type}`);
+            if (activeBtn) {
+                activeBtn.className = 'lid-type-btn py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
+            }
+
+            const descMap = {
+                outer: "La jupe du couvercle enveloppe l'extérieur de la boîte (couvercle coiffant).",
+                inner: "Un rebord interne s'insère dans la boîte ; le dessus du couvercle affleure les parois."
+            };
+            document.getElementById('overlap-desc').textContent = descMap[type];
+
+            generateModels();
+        }
+
+        document.getElementById('btn-overlap-outer').addEventListener('click', () => setLidType('outer'));
+        document.getElementById('btn-overlap-inner').addEventListener('click', () => setLidType('inner'));
+
+        // Modes de vue
+        document.querySelectorAll('.view-mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.view-mode-btn').forEach(b => {
+                    b.className = 'view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white transition';
+                });
+                btn.className = 'view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition';
+                state.viewMode = btn.dataset.mode;
+                generateModels();
+            });
+        });
+
+        document.getElementById('chk-wireframe').addEventListener('change', (e) => { state.wireframe = e.target.checked; generateModels(); });
+        document.getElementById('chk-section').addEventListener('change', (e) => {
+            state.sectionCut = e.target.checked;
+            document.getElementById('clip-slider-panel').classList.toggle('hidden', !state.sectionCut);
+            generateModels();
+        });
+        document.getElementById('inp-clip-pos').addEventListener('input', () => generateModels());
+        document.getElementById('inp-clip-rot').addEventListener('input', () => generateModels());
+        // Modale Préférences
+        const prefsModal = document.getElementById('prefs-modal');
+        document.getElementById('btn-prefs').addEventListener('click', () => prefsModal.classList.remove('hidden'));
+        document.getElementById('btn-close-prefs').addEventListener('click', () => prefsModal.classList.add('hidden'));
+        document.getElementById('btn-save-prefs').addEventListener('click', () => prefsModal.classList.add('hidden'));
+
+        // Modale Aide
+        const helpModal = document.getElementById('help-modal');
+        document.getElementById('btn-help').addEventListener('click', () => helpModal.classList.remove('hidden'));
+        document.getElementById('btn-close-help').addEventListener('click', () => helpModal.classList.add('hidden'));
+        document.getElementById('btn-confirm-help').addEventListener('click', () => helpModal.classList.add('hidden'));
+        helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.add('hidden'); });
+
+        document.getElementById('pref-theme').addEventListener('change', (e) => { state.theme = e.target.value; applyTheme(); });
+        document.getElementById('pref-unit').addEventListener('change', (e) => { state.unit = e.target.value; refreshAllSliderLabels(); generateModels(); });
+        document.getElementById('pref-plate').addEventListener('change', (e) => { state.plateSize = parseInt(e.target.value, 10); rebuildBuildPlateGrid(); generateModels(); });
+
+        // Exports
+        document.getElementById('btn-export-box').addEventListener('click', () => {
+            const temp = new THREE.Group();
+            const bClone = boxGroup.clone();
+            bClone.position.set(0, 0, 0);
+            temp.add(bClone);
+            if (!state.divRemovable && dividerGroup.children.length > 0) {
+                const dClone = dividerGroup.clone();
+                dClone.position.set(0, state.bottomThickness, 0);
+                temp.add(dClone);
+            }
+            exportGroupToSTL(temp, 'boite_3d.stl');
+        });
+        document.getElementById('btn-export-dividers').addEventListener('click', () => {
+            const dClone = dividerGroup.clone();
+            dClone.position.set(0, 0, 0);
+            exportGroupToSTL(dClone, 'separations_amovibles_3d.stl');
+        });
+        document.getElementById('btn-export-lid').addEventListener('click', () => {
+            const lidClone = lidGroup.clone();
+            lidClone.position.set(0, 0, 0);
+            lidClone.rotation.set(0, 0, 0);
+            exportGroupToSTL(lidClone, 'couvercle_3d.stl');
+        });
+        document.getElementById('btn-export-both').addEventListener('click', exportPlateToSTL);
+        document.getElementById('btn-export-both-obj').addEventListener('click', exportPlateToOBJ);
+
+        // Redimensionnement
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            applyTheme();
+            refreshAllSliderLabels();
+            loadVectorFont(state.lidMarkFont, () => generateModels());
+            generateModels();
+            animate();
+        };
+    </script>
+</body>
+</html>
