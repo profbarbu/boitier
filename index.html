@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Générateur de Boîtes 3D & Couvercles</title>
+    <title>Le Boîtier — Générateur Paramétrique 3D</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -15,46 +15,103 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@700;800&family=Oswald:wght@600;700&family=Pacifico&family=Playfair+Display:wght@700&family=Roboto+Mono:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Open+Sans:wght@700;800&family=Oswald:wght@600;700&family=Pacifico&family=Playfair+Display:wght@700&family=Roboto+Mono:wght@500;600;700&display=swap" rel="stylesheet">
     <style>
+        /* =========================================================
+           DESIGN TOKENS — APPLE HIG & LIQUID GLASS SYSTEM
+           ========================================================= */
         :root {
+            --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
+            --font-mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace;
+
+            /* Accent sémantique unique (One color means one thing) */
             --accent: #0d9488;
-            --accent-hover: #0f766e;
-        }
-        body {
-            font-family: 'Montserrat', sans-serif;
-            margin: 0;
-            overflow: hidden;
-        }
-        .font-mono {
-            font-family: 'Roboto Mono', monospace;
-        }
-        /* Arrière-plan atmosphérique macOS Liquid Glass */
-        .macos-wallpaper {
-            background-color: #eef2f9;
-        }
-        body:not(.theme-light) .macos-wallpaper,
-        body:not(.theme-light) {
-            background-color: #070b14;
-        }
-        body.theme-light {
-            background-color: #eef2f9;
+            --accent-bright: #14b8a6;
+            --accent-ink: #042f2e;
+            --focus-ring: rgba(20, 184, 166, 0.55);
+
+            /* Surfaces Liquid Glass (Light Mode par défaut) */
+            --wallpaper-bg: #e9eef5;
+            --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.82) 0%, rgba(248, 250, 252, 0.68) 100%);
+            --glass-border: rgba(255, 255, 255, 0.92);
+            --glass-shadow: 0 18px 42px -10px rgba(15, 23, 42, 0.14), inset 0 1.5px 1px rgba(255, 255, 255, 1), inset 0 -1px 1px rgba(15, 23, 42, 0.05);
+
+            --glass-card-bg: rgba(255, 255, 255, 0.64);
+            --glass-card-border: rgba(15, 23, 42, 0.08);
+            --glass-card-shadow: 0 2px 10px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+            --pill-bg: rgba(255, 255, 255, 0.84);
+            --pill-border: rgba(15, 23, 42, 0.10);
+            --pill-shadow: 0 3px 10px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 1);
+
+            --input-bg: rgba(255, 255, 255, 0.88);
+            --input-border: rgba(15, 23, 42, 0.14);
+            --input-ink: #0f172a;
+            --hairline: rgba(15, 23, 42, 0.09);
         }
 
-        /* Vagues floues animées en arrière-plan */
+        html.dark {
+            --wallpaper-bg: #070b13;
+            --glass-bg: linear-gradient(155deg, rgba(24, 33, 50, 0.74) 0%, rgba(12, 18, 30, 0.64) 100%);
+            --glass-border: rgba(255, 255, 255, 0.18);
+            --glass-shadow: 0 22px 48px -10px rgba(0, 0, 0, 0.62), inset 0 1.5px 1px rgba(255, 255, 255, 0.22), inset 0 -1px 1px rgba(255, 255, 255, 0.05);
+
+            --glass-card-bg: rgba(30, 41, 59, 0.52);
+            --glass-card-border: rgba(255, 255, 255, 0.11);
+            --glass-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+
+            --pill-bg: rgba(30, 41, 59, 0.74);
+            --pill-border: rgba(255, 255, 255, 0.16);
+            --pill-shadow: 0 6px 18px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+
+            --input-bg: rgba(15, 23, 42, 0.72);
+            --input-border: rgba(255, 255, 255, 0.16);
+            --input-ink: #f8fafc;
+            --hairline: rgba(255, 255, 255, 0.10);
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background-color: var(--wallpaper-bg);
+            margin: 0;
+            overflow: hidden;
+            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .font-display {
+            font-family: var(--font-display);
+            letter-spacing: -0.02em;
+        }
+
+        .font-mono {
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Accessibilité : anneau de focus visible au clavier */
+        button:focus-visible,
+        input:focus-visible,
+        select:focus-visible,
+        label:focus-within {
+            outline: 2.5px solid var(--accent-bright);
+            outline-offset: 2px;
+        }
+
+        /* Arrière-plan atmosphérique subtil */
         @keyframes waveFloat1 {
-            0%, 100% { transform: translate3d(-12%, -8%, 0) rotate(0deg) scale(1); }
-            33% { transform: translate3d(24%, 14%, 0) rotate(22deg) scale(1.18); }
-            66% { transform: translate3d(6%, 26%, 0) rotate(-14deg) scale(0.94); }
+            0%, 100% { transform: translate3d(-10%, -6%, 0) rotate(0deg) scale(1); }
+            50% { transform: translate3d(16%, 12%, 0) rotate(14deg) scale(1.1); }
         }
         @keyframes waveFloat2 {
-            0%, 100% { transform: translate3d(10%, 8%, 0) rotate(0deg) scale(1.08); }
-            33% { transform: translate3d(-26%, -12%, 0) rotate(-25deg) scale(0.92); }
-            66% { transform: translate3d(-10%, 22%, 0) rotate(18deg) scale(1.15); }
-        }
-        @keyframes waveFloat3 {
-            0%, 100% { transform: translate3d(-10%, 10%, 0) rotate(-8deg) scale(1); }
-            50% { transform: translate3d(22%, -24%, 0) rotate(24deg) scale(1.2); }
+            0%, 100% { transform: translate3d(8%, 6%, 0) rotate(0deg) scale(1.04); }
+            50% { transform: translate3d(-16%, -8%, 0) rotate(-16deg) scale(0.96); }
         }
         .bg-wave-layer {
             position: fixed;
@@ -65,231 +122,276 @@
         }
         .bg-wave {
             position: absolute;
-            border-radius: 42% 58% 63% 37% / 45% 38% 62% 55%;
-            filter: blur(55px);
+            border-radius: 46% 54% 60% 40% / 44% 40% 60% 56%;
+            filter: blur(72px);
             will-change: transform;
         }
         .bg-wave-1 {
-            top: -12%;
-            left: -8%;
-            width: 56vw;
-            height: 56vw;
-            min-width: 380px;
-            min-height: 380px;
-            background: linear-gradient(135deg, rgba(14, 165, 233, 0.46), rgba(20, 184, 166, 0.42));
-            animation: waveFloat1 11s ease-in-out infinite;
+            top: -14%;
+            left: -10%;
+            width: 54vw;
+            height: 54vw;
+            min-width: 360px;
+            min-height: 360px;
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(20, 184, 166, 0.30));
+            animation: waveFloat1 18s ease-in-out infinite;
         }
         .bg-wave-2 {
-            top: 12%;
+            bottom: -14%;
             right: -10%;
-            width: 60vw;
-            height: 52vw;
-            min-width: 400px;
-            min-height: 360px;
-            background: linear-gradient(225deg, rgba(147, 51, 234, 0.44), rgba(37, 99, 235, 0.44));
-            animation: waveFloat2 13s ease-in-out infinite;
-        }
-        .bg-wave-3 {
-            bottom: -16%;
-            left: 12%;
-            width: 64vw;
-            height: 48vw;
-            min-width: 420px;
+            width: 56vw;
+            height: 50vw;
+            min-width: 380px;
             min-height: 340px;
-            background: linear-gradient(45deg, rgba(13, 148, 136, 0.44), rgba(79, 70, 229, 0.42));
-            animation: waveFloat3 15s ease-in-out infinite;
-        }
-        body.theme-light .bg-wave-1 {
-            background: linear-gradient(135deg, rgba(14, 165, 233, 0.58), rgba(20, 184, 166, 0.52));
-        }
-        body.theme-light .bg-wave-2 {
-            background: linear-gradient(225deg, rgba(168, 85, 247, 0.48), rgba(59, 130, 246, 0.54));
-        }
-        body.theme-light .bg-wave-3 {
-            background: linear-gradient(45deg, rgba(16, 185, 129, 0.52), rgba(99, 102, 241, 0.48));
+            background: linear-gradient(225deg, rgba(99, 102, 241, 0.28), rgba(13, 148, 136, 0.30));
+            animation: waveFloat2 22s ease-in-out infinite;
         }
 
-        /* Surfaces Liquid Glass Givrées */
+        /* Respect de prefers-reduced-motion (Apple HIG Motion) */
+        @media (prefers-reduced-motion: reduce) {
+            .bg-wave {
+                animation: none !important;
+            }
+            *, *::before, *::after {
+                transition-duration: 0.01ms !important;
+                animation-duration: 0.01ms !important;
+            }
+        }
+
+        /* Matériaux Liquid Glass */
         .liquid-glass {
-            background: linear-gradient(145deg, rgba(30, 41, 59, 0.56) 0%, rgba(15, 23, 42, 0.38) 100%);
-            backdrop-filter: blur(38px) saturate(205%) contrast(108%);
-            -webkit-backdrop-filter: blur(38px) saturate(205%) contrast(108%);
-            border: 1px solid rgba(255, 255, 255, 0.22);
-            box-shadow:
-                0 20px 44px -8px rgba(0, 0, 0, 0.55),
-                inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.28),
-                inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08);
-        }
-        body.theme-light .liquid-glass {
-            background: linear-gradient(145deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.36) 100%);
-            backdrop-filter: blur(36px) saturate(210%) contrast(106%);
-            -webkit-backdrop-filter: blur(36px) saturate(210%) contrast(106%);
-            border: 1px solid rgba(255, 255, 255, 0.85);
-            box-shadow:
-                0 16px 40px -8px rgba(15, 23, 42, 0.12),
-                inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.95),
-                inset 0 -1px 1px 0 rgba(255, 255, 255, 0.4);
+            background: var(--glass-bg);
+            backdrop-filter: blur(36px) saturate(190%);
+            -webkit-backdrop-filter: blur(36px) saturate(190%);
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--glass-shadow);
         }
 
-        .liquid-glass-subtle {
-            background: linear-gradient(160deg, rgba(51, 65, 85, 0.44) 0%, rgba(15, 23, 42, 0.30) 100%);
-            backdrop-filter: blur(28px) saturate(195%);
-            -webkit-backdrop-filter: blur(28px) saturate(195%);
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            box-shadow:
-                0 8px 24px -4px rgba(0, 0, 0, 0.35),
-                inset 0 1px 0 0 rgba(255, 255, 255, 0.20);
-        }
-        body.theme-light .liquid-glass-subtle {
-            background: linear-gradient(160deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.28) 100%);
-            backdrop-filter: blur(28px) saturate(195%);
-            -webkit-backdrop-filter: blur(28px) saturate(195%);
-            border: 1px solid rgba(255, 255, 255, 0.72);
-            box-shadow:
-                0 6px 20px -4px rgba(15, 23, 42, 0.06),
-                inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+        .liquid-card {
+            background: var(--glass-card-bg);
+            backdrop-filter: blur(20px) saturate(170%);
+            -webkit-backdrop-filter: blur(20px) saturate(170%);
+            border: 1px solid var(--glass-card-border);
+            box-shadow: var(--glass-card-shadow);
         }
 
         .liquid-pill {
-            background: linear-gradient(180deg, rgba(51, 65, 85, 0.62) 0%, rgba(30, 41, 59, 0.42) 100%);
-            backdrop-filter: blur(22px) saturate(190%);
-            -webkit-backdrop-filter: blur(22px) saturate(190%);
-            border: 1px solid rgba(255, 255, 255, 0.22);
-            box-shadow:
-                0 6px 16px rgba(0, 0, 0, 0.32),
-                inset 0 1px 0 rgba(255, 255, 255, 0.24);
-        }
-        body.theme-light .liquid-pill {
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 100%);
-            backdrop-filter: blur(22px) saturate(190%);
-            -webkit-backdrop-filter: blur(22px) saturate(190%);
-            border: 1px solid rgba(255, 255, 255, 0.85);
-            box-shadow:
-                0 4px 12px rgba(15, 23, 42, 0.07),
-                inset 0 1px 0 rgba(255, 255, 255, 0.95);
+            background: var(--pill-bg);
+            backdrop-filter: blur(24px) saturate(180%);
+            -webkit-backdrop-filter: blur(24px) saturate(180%);
+            border: 1px solid var(--pill-border);
+            box-shadow: var(--pill-shadow);
         }
 
         .liquid-input {
-            background-color: rgba(15, 23, 42, 0.55);
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            color: #f8fafc;
+            background-color: var(--input-bg);
+            border: 1px solid var(--input-border);
+            color: var(--input-ink);
         }
-        body.theme-light .liquid-input {
-            background-color: rgba(255, 255, 255, 0.72);
-            border: 1px solid rgba(255, 255, 255, 0.85);
+
+        .hairline-b {
+            border-bottom: 1px solid var(--hairline);
+        }
+        .hairline-t {
+            border-top: 1px solid var(--hairline);
+        }
+
+        /* Contrôle segmenté natif style Apple */
+        .segmented-track {
+            background: rgba(15, 23, 42, 0.06);
+            border: 1px solid rgba(15, 23, 42, 0.07);
+        }
+        html.dark .segmented-track {
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+        }
+
+        .seg-btn-active {
+            background: linear-gradient(180deg, #2dd4bf 0%, #0d9488 100%);
+            color: #042f2e;
+            font-weight: 700;
+            box-shadow: 0 2px 6px rgba(13, 148, 136, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+        }
+        .seg-btn-idle {
+            color: #334155;
+            font-weight: 500;
+        }
+        html.dark .seg-btn-idle {
+            color: #cbd5e1;
+        }
+        .seg-btn-idle:hover {
             color: #0f172a;
         }
+        html.dark .seg-btn-idle:hover {
+            color: #ffffff;
+        }
 
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
-        ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.6); }
-
+        /* Curseurs de précision */
         input[type="range"] {
-            accent-color: #14b8a6;
+            -webkit-appearance: none;
+            appearance: none;
+            height: 5px;
+            border-radius: 999px;
+            background: rgba(100, 116, 139, 0.26);
             cursor: pointer;
         }
+        html.dark input[type="range"] {
+            background: rgba(148, 163, 184, 0.24);
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid #0d9488;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+            transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid #0d9488;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+        }
+
+        /* Barre de défilement discrète */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.32); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.55); }
+
+        /* Accordéons */
         .accordion-content { display: none; }
         .accordion-content.open { display: block; }
-        .accordion-arrow { transition: transform 0.2s ease; }
+        .accordion-arrow { transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
         .accordion-arrow.open { transform: rotate(180deg); }
+
+        /* Transitions de panneau latéral sur bureau */
+        .inspector-collapsed {
+            width: 0 !important;
+            min-width: 0 !important;
+            padding: 0 !important;
+            border-width: 0 !important;
+            opacity: 0;
+            pointer-events: none;
+        }
     </style>
 </head>
-<body class="macos-wallpaper text-slate-900 dark:text-slate-50 flex flex-col md:flex-row h-screen w-screen overflow-hidden select-none p-2.5 sm:p-3.5 gap-3 transition-colors duration-300 relative">
+<body class="text-slate-900 dark:text-slate-50 flex flex-col md:flex-row h-screen w-screen overflow-hidden select-none p-2 sm:p-3 gap-2.5 transition-colors duration-200 relative">
 
-    <!-- Arrière-plan de vagues floues animées -->
+    <!-- Arrière-plan atmosphérique -->
     <div class="bg-wave-layer" aria-hidden="true">
         <div class="bg-wave bg-wave-1"></div>
         <div class="bg-wave bg-wave-2"></div>
-        <div class="bg-wave bg-wave-3"></div>
     </div>
 
-    <!-- PANNEAU LATÉRAL DE CONTRÔLE (Liquid Glass) -->
-    <aside class="relative z-10 w-full md:w-[400px] lg:w-[430px] h-[54vh] md:h-full liquid-glass rounded-3xl flex flex-col overflow-hidden shrink-0">
+    <!-- =========================================================
+         INSPECTEUR LATÉRAL (Apple HIG Sidebar + Sticky Footer)
+         ========================================================= -->
+    <aside id="inspector-sidebar" aria-label="Inspecteur des paramètres de la boîte" class="relative z-10 w-full md:w-[392px] lg:w-[416px] h-[54vh] md:h-full liquid-glass rounded-[26px] flex flex-col overflow-hidden shrink-0 transition-all duration-200">
         
-        <!-- En-tête -->
-        <div class="p-4 border-b border-slate-400/20 flex flex-col gap-3 shrink-0">
-            <div class="flex items-center gap-3 min-w-0">
+        <!-- En-tête compact avec identité produit -->
+        <header class="px-4 py-3 hairline-b flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-[10px] bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center text-white shadow-sm ring-1 ring-white/40 shrink-0" aria-hidden="true">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/>
+                        <polyline stroke-linecap="round" stroke-linejoin="round" points="3.27 6.96 12 12.01 20.73 6.96"/>
+                        <line stroke-linecap="round" stroke-linejoin="round" x1="12" y1="22.08" x2="12" y2="12"/>
+                    </svg>
+                </div>
                 <div class="min-w-0">
-                    <h1 class="font-bold text-base leading-tight tracking-tight text-slate-900 dark:text-white">Le Boîtier <span class="text-xs font-normal text-slate-600 dark:text-slate-300/80">1.0</span></h1>
+                    <h1 class="font-display font-bold text-[15px] leading-tight text-slate-900 dark:text-white truncate">Le Boîtier</h1>
+                    <p class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate">Studio CAO & Impression 3D</p>
                 </div>
             </div>
-            <div class="grid grid-cols-2 gap-2">
-                <button id="btn-help" type="button" class="liquid-pill px-3 py-1.5 rounded-full hover:bg-white/80 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-100 transition flex items-center justify-center gap-1.5 text-xs font-semibold" title="Guide d'utilisation">
-                    <svg class="w-4 h-4 text-sky-600 dark:text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button id="btn-help" type="button" class="liquid-pill px-2.5 py-1.5 rounded-full hover:opacity-90 text-slate-800 dark:text-slate-100 transition flex items-center gap-1 text-xs font-semibold" title="Guide d'utilisation" aria-label="Ouvrir le guide d'utilisation">
+                    <svg class="w-3.5 h-3.5 text-teal-600 dark:text-teal-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="12" cy="12" r="10"/>
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/>
                         <line x1="12" y1="17" x2="12.01" y2="17"/>
                     </svg>
                     <span>Aide</span>
                 </button>
-                <button id="btn-prefs" type="button" class="liquid-pill px-3 py-1.5 rounded-full hover:bg-white/80 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-100 transition flex items-center justify-center gap-1.5 text-xs font-semibold" title="Préférences">
-                    <svg class="w-4 h-4 text-teal-600 dark:text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <button id="btn-prefs" type="button" class="liquid-pill px-2.5 py-1.5 rounded-full hover:opacity-90 text-slate-800 dark:text-slate-100 transition flex items-center gap-1 text-xs font-semibold" title="Préférences (⌘,)" aria-label="Ouvrir les préférences">
+                    <svg class="w-3.5 h-3.5 text-teal-600 dark:text-teal-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
                     </svg>
-                    <span>Préférences</span>
+                    <span class="hidden sm:inline">Réglages</span>
                 </button>
             </div>
-        </div>
+        </header>
 
-        <!-- Contenu défilant des paramètres -->
-        <div class="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+        <!-- Liste défilante des groupes d'inspecteur -->
+        <div class="flex-1 overflow-y-auto p-3 space-y-2">
 
-            <!-- 1. FORME 2D OU SVG -->
-            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
-                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-shape">
-                    <span>1. Forme 2D de base ou SVG</span>
-                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <!-- 1. FORME 2D OU SVG (Ouvert par défaut pour un démarrage immédiat) -->
+            <section class="liquid-card rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full px-3.5 py-3 flex items-center justify-between text-left text-[13px] font-semibold text-slate-900 dark:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition" data-target="sec-shape" aria-expanded="true" aria-controls="sec-shape">
+                    <span class="flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-md bg-teal-500/15 text-teal-700 dark:text-teal-300 text-[11px] font-bold flex items-center justify-center">1</span>
+                        <span>Profil de base & SVG</span>
+                    </span>
+                    <svg class="accordion-arrow open w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
                     </svg>
                 </button>
-                <div id="sec-shape" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
-                    <div class="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
-                        <button id="btn-source-geom" type="button" class="py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Formes 2D</button>
-                        <button id="btn-source-svg" type="button" class="py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Importer SVG</button>
+                <div id="sec-shape" class="accordion-content open px-3.5 pb-3.5 pt-2.5 space-y-3 hairline-t">
+                    <div class="grid grid-cols-2 gap-1 p-1 rounded-full segmented-track text-xs" role="tablist" aria-label="Source de la géométrie">
+                        <button id="btn-source-geom" type="button" role="tab" aria-selected="true" class="py-1.5 rounded-full seg-btn-active transition">Formes 2D</button>
+                        <button id="btn-source-svg" type="button" role="tab" aria-selected="false" class="py-1.5 rounded-full seg-btn-idle transition">Importer SVG</button>
                     </div>
 
                     <!-- Mode Formes géométriques 2D -->
                     <div id="panel-geom" class="space-y-3">
-                        <div class="grid grid-cols-3 gap-1.5 text-xs font-medium">
-                            <button type="button" data-shape="rect" class="shape-btn py-2 px-2 rounded-xl bg-teal-500/20 border border-teal-400 text-teal-700 dark:text-teal-300 font-semibold transition">Rectangle</button>
-                            <button type="button" data-shape="circle" class="shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Cercle</button>
-                            <button type="button" data-shape="hexagon" class="shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Hexagone</button>
-                            <button type="button" data-shape="octagon" class="shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Octogone</button>
-                            <button type="button" data-shape="star" class="shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Étoile</button>
-                            <button type="button" data-shape="heart" class="shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Cœur</button>
+                        <div class="grid grid-cols-3 gap-1.5 text-xs" role="group" aria-label="Choix de la forme géométrique">
+                            <button type="button" data-shape="rect" aria-pressed="true" class="shape-btn py-2 px-2 rounded-xl bg-teal-500/18 border border-teal-500 text-teal-800 dark:text-teal-200 font-semibold transition">Rectangle</button>
+                            <button type="button" data-shape="circle" aria-pressed="false" class="shape-btn py-2 px-2 rounded-xl liquid-input hover:border-teal-500 text-slate-800 dark:text-slate-200 font-medium transition">Cercle</button>
+                            <button type="button" data-shape="hexagon" aria-pressed="false" class="shape-btn py-2 px-2 rounded-xl liquid-input hover:border-teal-500 text-slate-800 dark:text-slate-200 font-medium transition">Hexagone</button>
+                            <button type="button" data-shape="octagon" aria-pressed="false" class="shape-btn py-2 px-2 rounded-xl liquid-input hover:border-teal-500 text-slate-800 dark:text-slate-200 font-medium transition">Octogone</button>
+                            <button type="button" data-shape="star" aria-pressed="false" class="shape-btn py-2 px-2 rounded-xl liquid-input hover:border-teal-500 text-slate-800 dark:text-slate-200 font-medium transition">Étoile</button>
+                            <button type="button" data-shape="heart" aria-pressed="false" class="shape-btn py-2 px-2 rounded-xl liquid-input hover:border-teal-500 text-slate-800 dark:text-slate-200 font-medium transition">Cœur</button>
                         </div>
 
                         <div>
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-slate-600 dark:text-slate-300">Largeur (X)</span>
-                                <span id="val-width" class="font-mono font-bold text-teal-700 dark:text-teal-300">90.0 mm</span>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="inp-width" class="font-medium text-slate-700 dark:text-slate-200">Largeur (X)</label>
+                                <span id="val-width" class="font-mono font-semibold text-teal-700 dark:text-teal-300">90.0 mm</span>
                             </div>
-                            <input id="inp-width" type="range" min="30" max="220" step="1" value="90" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            <input id="inp-width" type="range" min="30" max="220" step="1" value="90" class="w-full">
                         </div>
 
                         <div id="ctrl-depth">
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-slate-600 dark:text-slate-300">Profondeur (Z)</span>
-                                <span id="val-depth" class="font-mono font-bold text-teal-700 dark:text-teal-300">65.0 mm</span>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="inp-depth" class="font-medium text-slate-700 dark:text-slate-200">Profondeur (Z)</label>
+                                <span id="val-depth" class="font-mono font-semibold text-teal-700 dark:text-teal-300">65.0 mm</span>
                             </div>
-                            <input id="inp-depth" type="range" min="30" max="220" step="1" value="65" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            <input id="inp-depth" type="range" min="30" max="220" step="1" value="65" class="w-full">
                         </div>
 
                         <div id="ctrl-radius">
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-slate-600 dark:text-slate-300">Arrondi des coins</span>
-                                <span id="val-radius" class="font-mono font-bold text-teal-700 dark:text-teal-300">8.0 mm</span>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="inp-radius" class="font-medium text-slate-700 dark:text-slate-200">Arrondi des coins</label>
+                                <span id="val-radius" class="font-mono font-semibold text-teal-700 dark:text-teal-300">8.0 mm</span>
                             </div>
-                            <input id="inp-radius" type="range" min="0" max="35" step="0.5" value="8" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            <input id="inp-radius" type="range" min="0" max="35" step="0.5" value="8" class="w-full">
                         </div>
                     </div>
 
                     <!-- Mode Import SVG -->
                     <div id="panel-svg" class="hidden space-y-3">
-                        <label id="svg-dropzone" class="w-full py-4 px-3 rounded-2xl bg-white/40 dark:bg-slate-950/35 border-2 border-dashed border-slate-400/50 hover:border-teal-400 text-xs font-semibold text-teal-700 dark:text-teal-300 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition text-center">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <label id="svg-dropzone" tabindex="0" class="w-full py-4 px-3 rounded-2xl liquid-input border-2 border-dashed border-slate-400/60 hover:border-teal-500 text-xs font-semibold text-teal-700 dark:text-teal-300 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition text-center">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
                             </svg>
                             <span id="lbl-svg-name">Importer un fichier .SVG (ou glisser ici)</span>
@@ -297,97 +399,103 @@
                         </label>
 
                         <div class="grid grid-cols-3 gap-1.5 text-[11px]">
-                            <button type="button" data-preset="shield" class="svg-preset-btn py-1.5 px-2 rounded-full liquid-pill hover:bg-white/80 dark:hover:bg-slate-700/70 font-semibold text-slate-800 dark:text-slate-100 transition">Blason</button>
-                            <button type="button" data-preset="cloud" class="svg-preset-btn py-1.5 px-2 rounded-full liquid-pill hover:bg-white/80 dark:hover:bg-slate-700/70 font-semibold text-slate-800 dark:text-slate-100 transition">Nuage</button>
-                            <button type="button" data-preset="leaf" class="svg-preset-btn py-1.5 px-2 rounded-full liquid-pill hover:bg-white/80 dark:hover:bg-slate-700/70 font-semibold text-slate-800 dark:text-slate-100 transition">Feuille</button>
+                            <button type="button" data-preset="shield" class="svg-preset-btn py-1.5 px-2 rounded-full liquid-pill hover:opacity-90 font-semibold text-slate-800 dark:text-slate-100 transition">Blason</button>
+                            <button type="button" data-preset="cloud" class="svg-preset-btn py-1.5 px-2 rounded-full liquid-pill hover:opacity-90 font-semibold text-slate-800 dark:text-slate-100 transition">Nuage</button>
+                            <button type="button" data-preset="leaf" class="svg-preset-btn py-1.5 px-2 rounded-full liquid-pill hover:opacity-90 font-semibold text-slate-800 dark:text-slate-100 transition">Feuille</button>
                         </div>
 
                         <div>
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-slate-600 dark:text-slate-300">Taille maximale du SVG</span>
-                                <span id="val-svg-size" class="font-mono font-bold text-teal-700 dark:text-teal-300">95.0 mm</span>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="inp-svg-size" class="font-medium text-slate-700 dark:text-slate-200">Taille maximale du SVG</label>
+                                <span id="val-svg-size" class="font-mono font-semibold text-teal-700 dark:text-teal-300">95.0 mm</span>
                             </div>
-                            <input id="inp-svg-size" type="range" min="35" max="220" step="1" value="95" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            <input id="inp-svg-size" type="range" min="35" max="220" step="1" value="95" class="w-full">
                         </div>
 
                         <div>
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-slate-600 dark:text-slate-300">Lissage des contours</span>
-                                <span id="val-svg-smooth" class="font-mono font-bold text-teal-700 dark:text-teal-300">1.0 mm</span>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="inp-svg-smooth" class="font-medium text-slate-700 dark:text-slate-200">Lissage des contours</label>
+                                <span id="val-svg-smooth" class="font-mono font-semibold text-teal-700 dark:text-teal-300">1.0 mm</span>
                             </div>
-                            <input id="inp-svg-smooth" type="range" min="0" max="5" step="0.5" value="1.0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            <input id="inp-svg-smooth" type="range" min="0" max="5" step="0.5" value="1.0" class="w-full">
                         </div>
                     </div>
                 </div>
-            </div>
+            </section>
 
             <!-- 2. DIMENSIONS DE LA BOÎTE -->
-            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
-                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-box">
-                    <span>2. Hauteur & Parois de la boîte</span>
-                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <section class="liquid-card rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full px-3.5 py-3 flex items-center justify-between text-left text-[13px] font-semibold text-slate-900 dark:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition" data-target="sec-box" aria-expanded="false" aria-controls="sec-box">
+                    <span class="flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-md bg-teal-500/15 text-teal-700 dark:text-teal-300 text-[11px] font-bold flex items-center justify-center">2</span>
+                        <span>Hauteur & Parois</span>
+                    </span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
                     </svg>
                 </button>
-                <div id="sec-box" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                <div id="sec-box" class="accordion-content px-3.5 pb-3.5 pt-2.5 space-y-3 hairline-t">
                     <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-slate-600 dark:text-slate-300">Hauteur de la boîte</span>
-                            <span id="val-box-height" class="font-mono font-bold text-teal-700 dark:text-teal-300">45.0 mm</span>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="inp-box-height" class="font-medium text-slate-700 dark:text-slate-200">Hauteur totale</label>
+                            <span id="val-box-height" class="font-mono font-semibold text-teal-700 dark:text-teal-300">45.0 mm</span>
                         </div>
-                        <input id="inp-box-height" type="range" min="15" max="180" step="1" value="45" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
-                    </div>
-
-                    <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-slate-600 dark:text-slate-300">Épaisseur des parois</span>
-                            <span id="val-wall" class="font-mono font-bold text-teal-700 dark:text-teal-300">2.4 mm</span>
-                        </div>
-                        <input id="inp-wall" type="range" min="1.2" max="6.0" step="0.2" value="2.4" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        <input id="inp-box-height" type="range" min="15" max="180" step="1" value="45" class="w-full">
                     </div>
 
                     <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-slate-600 dark:text-slate-300">Épaisseur du fond</span>
-                            <span id="val-bottom" class="font-mono font-bold text-teal-700 dark:text-teal-300">2.4 mm</span>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="inp-wall" class="font-medium text-slate-700 dark:text-slate-200">Épaisseur des parois</label>
+                            <span id="val-wall" class="font-mono font-semibold text-teal-700 dark:text-teal-300">2.4 mm</span>
                         </div>
-                        <input id="inp-bottom" type="range" min="1.2" max="6.0" step="0.2" value="2.4" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        <input id="inp-wall" type="range" min="1.2" max="6.0" step="0.2" value="2.4" class="w-full">
                     </div>
 
-                    <div class="flex items-center justify-between pt-1">
-                        <span class="text-xs text-slate-600 dark:text-slate-300">Couleur de la boîte</span>
-                        <input id="inp-box-color" type="color" value="#e2e8f0" class="w-8 h-7 rounded-lg cursor-pointer border-0 bg-transparent">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="inp-bottom" class="font-medium text-slate-700 dark:text-slate-200">Épaisseur du fond</label>
+                            <span id="val-bottom" class="font-mono font-semibold text-teal-700 dark:text-teal-300">2.4 mm</span>
+                        </div>
+                        <input id="inp-bottom" type="range" min="1.2" max="6.0" step="0.2" value="2.4" class="w-full">
                     </div>
 
-                    <div class="p-3 rounded-2xl bg-white/45 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 space-y-1.5 text-[11px]">
-                        <div class="font-bold text-teal-700 dark:text-teal-300">Capacité intérieure</div>
+                    <div class="flex items-center justify-between pt-0.5">
+                        <label for="inp-box-color" class="text-xs font-medium text-slate-700 dark:text-slate-200">Couleur du filament (boîte)</label>
+                        <input id="inp-box-color" type="color" value="#e2e8f0" class="w-8 h-7 rounded-lg cursor-pointer border border-slate-400/30 bg-transparent">
+                    </div>
+
+                    <div class="p-3 rounded-xl liquid-input space-y-1.5 text-xs">
+                        <div class="font-semibold text-teal-700 dark:text-teal-300">Capacité intérieure utile</div>
                         <div class="flex justify-between">
-                            <span class="text-slate-600 dark:text-slate-300">Hauteur utile</span>
+                            <span class="text-slate-600 dark:text-slate-300">Hauteur disponible</span>
                             <span id="val-inner-height" class="font-mono font-semibold text-slate-900 dark:text-white">42.6 mm</span>
                         </div>
                         <div class="flex justify-between">
                             <span class="text-slate-600 dark:text-slate-300">Volume intérieur</span>
-                            <span id="val-inner-volume" class="font-mono font-bold text-emerald-600 dark:text-emerald-400">210 mL</span>
+                            <span id="val-inner-volume" class="font-mono font-bold text-teal-700 dark:text-teal-300">210 mL</span>
                         </div>
                     </div>
                 </div>
-            </div>
+            </section>
 
             <!-- 3. SÉPARATIONS INTÉRIEURES -->
-            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
-                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-dividers">
-                    <span>3. Séparations intérieures</span>
-                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <section class="liquid-card rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full px-3.5 py-3 flex items-center justify-between text-left text-[13px] font-semibold text-slate-900 dark:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition" data-target="sec-dividers" aria-expanded="false" aria-controls="sec-dividers">
+                    <span class="flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-md bg-teal-500/15 text-teal-700 dark:text-teal-300 text-[11px] font-bold flex items-center justify-center">3</span>
+                        <span>Compartiments & Cloisons</span>
+                    </span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
                     </svg>
                 </button>
-                <div id="sec-dividers" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                <div id="sec-dividers" class="accordion-content px-3.5 pb-3.5 pt-2.5 space-y-3 hairline-t">
                     <div>
-                        <label class="block text-xs text-slate-600 dark:text-slate-300 mb-1.5">Disposition des compartiments</label>
-                        <div class="grid grid-cols-3 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
-                            <button id="btn-div-none" type="button" class="py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Aucune</button>
-                            <button id="btn-div-grid" type="button" class="py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Grille</button>
-                            <button id="btn-div-radial" type="button" class="py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Radial</button>
+                        <span class="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">Disposition des compartiments</span>
+                        <div class="grid grid-cols-3 gap-1 p-1 rounded-full segmented-track text-xs" role="group" aria-label="Disposition des compartiments">
+                            <button id="btn-div-none" type="button" aria-pressed="true" class="py-1.5 rounded-full seg-btn-active transition">Aucune</button>
+                            <button id="btn-div-grid" type="button" aria-pressed="false" class="py-1.5 rounded-full seg-btn-idle transition">Grille</button>
+                            <button id="btn-div-radial" type="button" aria-pressed="false" class="py-1.5 rounded-full seg-btn-idle transition">Radial</button>
                         </div>
                     </div>
 
@@ -395,167 +503,169 @@
                         <!-- Contrôles Grille -->
                         <div id="div-grid-controls" class="space-y-2.5">
                             <div>
-                                <div class="flex justify-between text-xs mb-1">
-                                    <span class="text-slate-600 dark:text-slate-300">Colonnes (X)</span>
-                                    <span id="val-div-cols" class="font-mono font-bold text-teal-700 dark:text-teal-300">2</span>
+                                <div class="flex justify-between text-xs mb-1.5">
+                                    <label for="inp-div-cols" class="font-medium text-slate-700 dark:text-slate-200">Colonnes (X)</label>
+                                    <span id="val-div-cols" class="font-mono font-semibold text-teal-700 dark:text-teal-300">2</span>
                                 </div>
-                                <input id="inp-div-cols" type="range" min="1" max="8" step="1" value="2" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                                <input id="inp-div-cols" type="range" min="1" max="8" step="1" value="2" class="w-full">
                             </div>
                             <div>
-                                <div class="flex justify-between text-xs mb-1">
-                                    <span class="text-slate-600 dark:text-slate-300">Rangées (Z)</span>
-                                    <span id="val-div-rows" class="font-mono font-bold text-teal-700 dark:text-teal-300">2</span>
+                                <div class="flex justify-between text-xs mb-1.5">
+                                    <label for="inp-div-rows" class="font-medium text-slate-700 dark:text-slate-200">Rangées (Z)</label>
+                                    <span id="val-div-rows" class="font-mono font-semibold text-teal-700 dark:text-teal-300">2</span>
                                 </div>
-                                <input id="inp-div-rows" type="range" min="1" max="8" step="1" value="2" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                                <input id="inp-div-rows" type="range" min="1" max="8" step="1" value="2" class="w-full">
                             </div>
 
-                            <!-- Éditeur visuel interactif : déplacer les cloisons & fusionner des cellules -->
-                            <div class="p-3 rounded-2xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 space-y-2">
+                            <!-- Éditeur visuel interactif -->
+                            <div class="p-3 rounded-xl liquid-input space-y-2">
                                 <div class="flex items-center justify-between gap-1">
                                     <span class="text-[11px] font-semibold text-teal-700 dark:text-teal-300">Glisser un point • Cliquer pour fusionner</span>
-                                    <button id="btn-reset-grid-cells" type="button" class="text-[10px] px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-700 dark:text-teal-300 hover:bg-teal-500/30 font-semibold transition">Réinitialiser</button>
+                                    <button id="btn-reset-grid-cells" type="button" class="text-[11px] px-2.5 py-0.5 rounded-full bg-teal-500/18 text-teal-800 dark:text-teal-200 hover:bg-teal-500/28 font-semibold transition">Réinitialiser</button>
                                 </div>
                                 <div id="grid-merge-editor" class="w-full flex justify-center py-1"></div>
-                                <div id="grid-drag-readout" class="text-center text-[11px] font-mono text-emerald-600 dark:text-emerald-400 min-h-[18px]"></div>
+                                <div id="grid-drag-readout" class="text-center text-[11px] font-mono text-teal-700 dark:text-teal-300 min-h-[16px]"></div>
                             </div>
                         </div>
 
                         <!-- Contrôles Radiaux -->
                         <div id="div-radial-controls" class="hidden space-y-2.5">
                             <div>
-                                <div class="flex justify-between text-xs mb-1">
-                                    <span class="text-slate-600 dark:text-slate-300">Nombre de parts</span>
-                                    <span id="val-div-sectors" class="font-mono font-bold text-teal-700 dark:text-teal-300">6</span>
+                                <div class="flex justify-between text-xs mb-1.5">
+                                    <label for="inp-div-sectors" class="font-medium text-slate-700 dark:text-slate-200">Nombre de parts</label>
+                                    <span id="val-div-sectors" class="font-mono font-semibold text-teal-700 dark:text-teal-300">6</span>
                                 </div>
-                                <input id="inp-div-sectors" type="range" min="2" max="12" step="1" value="6" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                                <input id="inp-div-sectors" type="range" min="2" max="12" step="1" value="6" class="w-full">
                             </div>
                             <div>
-                                <div class="flex justify-between text-xs mb-1">
-                                    <span class="text-slate-600 dark:text-slate-300">Diamètre du moyeu central</span>
-                                    <span id="val-div-hub" class="font-mono font-bold text-teal-700 dark:text-teal-300">0.0 mm</span>
+                                <div class="flex justify-between text-xs mb-1.5">
+                                    <label for="inp-div-hub" class="font-medium text-slate-700 dark:text-slate-200">Diamètre du moyeu central</label>
+                                    <span id="val-div-hub" class="font-mono font-semibold text-teal-700 dark:text-teal-300">0.0 mm</span>
                                 </div>
-                                <input id="inp-div-hub" type="range" min="0" max="45" step="1" value="0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                                <input id="inp-div-hub" type="range" min="0" max="45" step="1" value="0" class="w-full">
                             </div>
 
-                            <!-- Éditeur interactif des rayons radiaux : glisser un point ou cliquer pour fusionner -->
-                            <div class="p-3 rounded-2xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 space-y-2">
+                            <div class="p-3 rounded-xl liquid-input space-y-2">
                                 <div class="flex items-center justify-between gap-1">
                                     <span class="text-[11px] font-semibold text-teal-700 dark:text-teal-300">Glisser un point • Cliquer pour fusionner</span>
-                                    <button id="btn-reset-radial-sectors" type="button" class="text-[10px] px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-700 dark:text-teal-300 hover:bg-teal-500/30 font-semibold transition">Réinitialiser</button>
+                                    <button id="btn-reset-radial-sectors" type="button" class="text-[11px] px-2.5 py-0.5 rounded-full bg-teal-500/18 text-teal-800 dark:text-teal-200 hover:bg-teal-500/28 font-semibold transition">Réinitialiser</button>
                                 </div>
                                 <div id="radial-merge-editor" class="w-full flex justify-center py-1"></div>
-                                <div id="radial-drag-readout" class="text-center text-[11px] font-mono text-emerald-600 dark:text-emerald-400 min-h-[18px]"></div>
+                                <div id="radial-drag-readout" class="text-center text-[11px] font-mono text-teal-700 dark:text-teal-300 min-h-[16px]"></div>
                             </div>
                         </div>
 
                         <div>
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-slate-600 dark:text-slate-300">Épaisseur des cloisons</span>
-                                <span id="val-div-thick" class="font-mono font-bold text-teal-700 dark:text-teal-300">1.6 mm</span>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="inp-div-thick" class="font-medium text-slate-700 dark:text-slate-200">Épaisseur des cloisons</label>
+                                <span id="val-div-thick" class="font-mono font-semibold text-teal-700 dark:text-teal-300">1.6 mm</span>
                             </div>
-                            <input id="inp-div-thick" type="range" min="1.0" max="4.0" step="0.2" value="1.6" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            <input id="inp-div-thick" type="range" min="1.0" max="4.0" step="0.2" value="1.6" class="w-full">
                         </div>
 
                         <div>
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-slate-600 dark:text-slate-300">Hauteur des cloisons</span>
-                                <span id="val-div-height" class="font-mono font-bold text-teal-700 dark:text-teal-300">100%</span>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="inp-div-height" class="font-medium text-slate-700 dark:text-slate-200">Hauteur des cloisons</label>
+                                <span id="val-div-height" class="font-mono font-semibold text-teal-700 dark:text-teal-300">100%</span>
                             </div>
-                            <input id="inp-div-height" type="range" min="25" max="100" step="5" value="100" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            <input id="inp-div-height" type="range" min="25" max="100" step="5" value="100" class="w-full">
                         </div>
 
-                        <label class="flex items-center justify-between p-3 rounded-2xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 cursor-pointer">
-                            <div>
-                                <div class="text-xs font-semibold text-slate-900 dark:text-white">Cloisons amovibles (insert)</div>
-                                <div class="text-[10px] text-slate-600 dark:text-slate-300">Génère un insert indépendant avec jeu de 0.25 mm</div>
+                        <label class="flex items-center justify-between p-3 rounded-xl liquid-input cursor-pointer">
+                            <div class="pr-2">
+                                <div class="text-xs font-semibold text-slate-900 dark:text-white">Insert amovible indépendant</div>
+                                <div class="text-[11px] text-slate-600 dark:text-slate-300">Ajoute un jeu de 0.25 mm autour des cloisons</div>
                             </div>
-                            <input id="chk-div-removable" type="checkbox" class="w-4 h-4 rounded accent-teal-500">
+                            <input id="chk-div-removable" type="checkbox" class="w-4 h-4 rounded accent-teal-600 shrink-0">
                         </label>
 
-                        <div id="div-color-wrap" class="hidden flex items-center justify-between pt-1">
-                            <span class="text-xs text-slate-600 dark:text-slate-300">Couleur des séparations</span>
-                            <input id="inp-div-color" type="color" value="#94a3b8" class="w-8 h-7 rounded-lg cursor-pointer border-0 bg-transparent">
+                        <div id="div-color-wrap" class="hidden flex items-center justify-between pt-0.5">
+                            <label for="inp-div-color" class="text-xs font-medium text-slate-700 dark:text-slate-200">Couleur de l'insert</label>
+                            <input id="inp-div-color" type="color" value="#94a3b8" class="w-8 h-7 rounded-lg cursor-pointer border border-slate-400/30 bg-transparent">
                         </div>
                     </div>
                 </div>
-            </div>
+            </section>
 
             <!-- 4. COUVERCLE & FERMETURE -->
-            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
-                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-lid">
-                    <span>4. Couvercle & Fermeture</span>
-                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <section class="liquid-card rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full px-3.5 py-3 flex items-center justify-between text-left text-[13px] font-semibold text-slate-900 dark:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition" data-target="sec-lid" aria-expanded="false" aria-controls="sec-lid">
+                    <span class="flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-md bg-teal-500/15 text-teal-700 dark:text-teal-300 text-[11px] font-bold flex items-center justify-center">4</span>
+                        <span>Couvercle & Marquage</span>
+                    </span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
                     </svg>
                 </button>
-                <div id="sec-lid" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                <div id="sec-lid" class="accordion-content px-3.5 pb-3.5 pt-2.5 space-y-3 hairline-t">
                     <div>
-                        <label class="block text-xs text-slate-600 dark:text-slate-300 mb-1.5">Type d'emboîtement (Overlap)</label>
-                        <div class="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
-                            <button id="btn-overlap-outer" type="button" class="lid-type-btn py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Overlap Ext.</button>
-                            <button id="btn-overlap-inner" type="button" class="lid-type-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Overlap Int.</button>
+                        <span class="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">Type d'emboîtement</span>
+                        <div class="grid grid-cols-2 gap-1 p-1 rounded-full segmented-track text-xs" role="group" aria-label="Type d'emboîtement du couvercle">
+                            <button id="btn-overlap-outer" type="button" aria-pressed="true" class="lid-type-btn py-1.5 rounded-full seg-btn-active transition">Coiffant (Ext.)</button>
+                            <button id="btn-overlap-inner" type="button" aria-pressed="false" class="lid-type-btn py-1.5 rounded-full seg-btn-idle transition">Emboîtable (Int.)</button>
                         </div>
-                        <p id="overlap-desc" class="text-[10px] text-slate-600 dark:text-slate-300 mt-1.5">
-                            La jupe du couvercle enveloppe l'extérieur de la boîte (couvercle coiffant).
+                        <p id="overlap-desc" class="text-[11px] text-slate-600 dark:text-slate-300 mt-1.5 leading-snug">
+                            La jupe du couvercle enveloppe l'extérieur de la boîte.
                         </p>
                     </div>
 
                     <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-slate-600 dark:text-slate-300">Hauteur de chevauchement</span>
-                            <span id="val-overlap-h" class="font-mono font-bold text-teal-700 dark:text-teal-300">10.0 mm</span>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="inp-overlap-h" class="font-medium text-slate-700 dark:text-slate-200">Hauteur de chevauchement</label>
+                            <span id="val-overlap-h" class="font-mono font-semibold text-teal-700 dark:text-teal-300">10.0 mm</span>
                         </div>
-                        <input id="inp-overlap-h" type="range" min="3" max="30" step="0.5" value="10" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        <input id="inp-overlap-h" type="range" min="3" max="30" step="0.5" value="10" class="w-full">
                     </div>
 
                     <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-slate-600 dark:text-slate-300">Épaisseur du dessus</span>
-                            <span id="val-lid-top" class="font-mono font-bold text-teal-700 dark:text-teal-300">2.4 mm</span>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="inp-lid-top" class="font-medium text-slate-700 dark:text-slate-200">Épaisseur du dessus</label>
+                            <span id="val-lid-top" class="font-mono font-semibold text-teal-700 dark:text-teal-300">2.4 mm</span>
                         </div>
-                        <input id="inp-lid-top" type="range" min="1.2" max="6.0" step="0.2" value="2.4" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        <input id="inp-lid-top" type="range" min="1.2" max="6.0" step="0.2" value="2.4" class="w-full">
                     </div>
 
                     <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-slate-600 dark:text-slate-300">Épaisseur de la jupe / rebord</span>
-                            <span id="val-skirt-wall" class="font-mono font-bold text-teal-700 dark:text-teal-300">2.0 mm</span>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="inp-skirt-wall" class="font-medium text-slate-700 dark:text-slate-200">Épaisseur de la jupe</label>
+                            <span id="val-skirt-wall" class="font-mono font-semibold text-teal-700 dark:text-teal-300">2.0 mm</span>
                         </div>
-                        <input id="inp-skirt-wall" type="range" min="1.2" max="5.0" step="0.2" value="2.0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        <input id="inp-skirt-wall" type="range" min="1.2" max="5.0" step="0.2" value="2.0" class="w-full">
                     </div>
 
                     <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-slate-600 dark:text-slate-300">Jeu mécanique (tolérance 3D)</span>
-                            <span id="val-clearance" class="font-mono font-bold text-amber-600 dark:text-amber-300">0.30 mm</span>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="inp-clearance" class="font-medium text-slate-700 dark:text-slate-200">Jeu mécanique (tolérance)</label>
+                            <span id="val-clearance" class="font-mono font-semibold text-teal-700 dark:text-teal-300">0.30 mm</span>
                         </div>
-                        <input id="inp-clearance" type="range" min="0.10" max="0.80" step="0.05" value="0.30" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        <input id="inp-clearance" type="range" min="0.10" max="0.80" step="0.05" value="0.30" class="w-full">
                     </div>
 
-                    <div class="flex items-center justify-between pt-1">
-                        <span class="text-xs text-slate-600 dark:text-slate-300">Couleur du couvercle</span>
-                        <input id="inp-lid-color" type="color" value="#14b8a6" class="w-8 h-7 rounded-lg cursor-pointer border-0 bg-transparent">
+                    <div class="flex items-center justify-between pt-0.5">
+                        <label for="inp-lid-color" class="text-xs font-medium text-slate-700 dark:text-slate-200">Couleur du filament (couvercle)</label>
+                        <input id="inp-lid-color" type="color" value="#14b8a6" class="w-8 h-7 rounded-lg cursor-pointer border border-slate-400/30 bg-transparent">
                     </div>
 
-                    <!-- Marquage Texte / Logo SVG sur le dessus du couvercle -->
-                    <div class="pt-2.5 border-t border-slate-400/20 space-y-2.5">
-                        <label class="block text-xs font-semibold text-slate-800 dark:text-slate-100">Marquage sur le dessus du couvercle</label>
-                        <select id="inp-lid-mark-type" class="w-full p-2 rounded-xl liquid-input text-xs font-medium focus:outline-none focus:border-teal-500">
-                            <option value="none">Aucun</option>
-                            <option value="text">Texte personnalisé</option>
+                    <!-- Marquage Texte / Logo SVG -->
+                    <div class="pt-3 hairline-t space-y-2.5">
+                        <label for="inp-lid-mark-type" class="block text-xs font-semibold text-slate-800 dark:text-slate-100">Gravure ou relief sur le dessus</label>
+                        <select id="inp-lid-mark-type" class="w-full p-2 rounded-xl liquid-input text-xs font-medium">
+                            <option value="none">Aucun marquage</option>
+                            <option value="text">Texte vectoriel</option>
                             <option value="logo">Logo vectoriel (.SVG)</option>
                         </select>
 
                         <div id="lid-mark-controls" class="hidden space-y-2.5 pt-1">
-                            <div class="grid grid-cols-3 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
-                                <button id="btn-mark-engrave" type="button" class="py-1.5 rounded-full transition text-slate-700 dark:text-slate-200">Gravure</button>
-                                <button id="btn-mark-outline" type="button" class="py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Contour</button>
-                                <button id="btn-mark-emboss" type="button" class="py-1.5 rounded-full transition text-slate-700 dark:text-slate-200">Relief</button>
+                            <div class="grid grid-cols-3 gap-1 p-1 rounded-full segmented-track text-xs" role="group" aria-label="Style du marquage">
+                                <button id="btn-mark-engrave" type="button" aria-pressed="false" class="py-1.5 rounded-full seg-btn-idle transition">Gravure</button>
+                                <button id="btn-mark-outline" type="button" aria-pressed="true" class="py-1.5 rounded-full seg-btn-active transition">Contour</button>
+                                <button id="btn-mark-emboss" type="button" aria-pressed="false" class="py-1.5 rounded-full seg-btn-idle transition">Relief</button>
                             </div>
 
                             <div id="lid-mark-text-wrap" class="space-y-2">
-                                <input id="inp-lid-mark-text" type="text" value="BOÎTE" placeholder="Votre texte..." class="w-full p-2 rounded-xl liquid-input text-xs font-semibold focus:outline-none focus:border-teal-500">
-                                <select id="inp-lid-mark-font" class="w-full p-2 rounded-xl liquid-input text-xs font-medium focus:outline-none focus:border-teal-500">
+                                <input id="inp-lid-mark-text" type="text" value="BOÎTE" placeholder="Texte à graver..." aria-label="Texte à graver" class="w-full p-2 rounded-xl liquid-input text-xs font-semibold">
+                                <select id="inp-lid-mark-font" aria-label="Police de caractères" class="w-full p-2 rounded-xl liquid-input text-xs font-medium">
                                     <option value="'Bebas Neue', sans-serif">Bebas Neue</option>
                                     <option value="Impact, 'Arial Black', sans-serif">Impact</option>
                                     <option value="'Open Sans', sans-serif" selected>Open Sans</option>
@@ -567,160 +677,176 @@
                             </div>
 
                             <div id="lid-mark-logo-wrap" class="hidden space-y-2">
-                                <label class="w-full py-2 px-3 rounded-full liquid-pill hover:bg-white/80 dark:hover:bg-slate-700/70 text-xs font-semibold text-teal-700 dark:text-teal-300 flex items-center justify-center gap-1.5 cursor-pointer transition">
+                                <label class="w-full py-2 px-3 rounded-full liquid-pill hover:opacity-90 text-xs font-semibold text-teal-700 dark:text-teal-300 flex items-center justify-center gap-1.5 cursor-pointer transition">
                                     <span id="lbl-upload-logo">Choisir un fichier SVG (.svg)</span>
                                     <input id="inp-lid-logo-file" type="file" accept=".svg,image/svg+xml" class="hidden">
-                                </label>
-                                <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
-                                    <input id="chk-logo-invert" type="checkbox" checked class="rounded accent-teal-500">
-                                    <span>Inverser les couleurs (fond clair)</span>
                                 </label>
                             </div>
 
                             <div id="lid-mark-outline-wrap">
-                                <div class="flex justify-between text-xs mb-1">
-                                    <span class="text-slate-600 dark:text-slate-300">Épaisseur du contour</span>
-                                    <span id="val-outline-width" class="font-mono font-bold text-teal-700 dark:text-teal-300">0.2 mm</span>
+                                <div class="flex justify-between text-xs mb-1.5">
+                                    <label for="inp-outline-width" class="font-medium text-slate-700 dark:text-slate-200">Épaisseur du contour</label>
+                                    <span id="val-outline-width" class="font-mono font-semibold text-teal-700 dark:text-teal-300">0.2 mm</span>
                                 </div>
-                                <input id="inp-outline-width" type="range" min="0.2" max="5.0" step="0.1" value="0.2" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                                <input id="inp-outline-width" type="range" min="0.2" max="5.0" step="0.1" value="0.2" class="w-full">
                             </div>
 
                             <div>
-                                <div class="flex justify-between text-xs mb-1">
-                                    <span class="text-slate-600 dark:text-slate-300">Taille du motif</span>
-                                    <span id="val-mark-size" class="font-mono font-bold text-teal-700 dark:text-teal-300">65%</span>
+                                <div class="flex justify-between text-xs mb-1.5">
+                                    <label for="inp-mark-size" class="font-medium text-slate-700 dark:text-slate-200">Taille du motif</label>
+                                    <span id="val-mark-size" class="font-mono font-semibold text-teal-700 dark:text-teal-300">65%</span>
                                 </div>
-                                <input id="inp-mark-size" type="range" min="20" max="95" step="1" value="65" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                                <input id="inp-mark-size" type="range" min="20" max="95" step="1" value="65" class="w-full">
                             </div>
 
                             <div>
-                                <div class="flex justify-between text-xs mb-1">
-                                    <span class="text-slate-600 dark:text-slate-300">Profondeur / Hauteur</span>
-                                    <span id="val-mark-depth" class="font-mono font-bold text-teal-700 dark:text-teal-300">0.4 mm</span>
+                                <div class="flex justify-between text-xs mb-1.5">
+                                    <label for="inp-mark-depth" class="font-medium text-slate-700 dark:text-slate-200">Profondeur / Hauteur</label>
+                                    <span id="val-mark-depth" class="font-mono font-semibold text-teal-700 dark:text-teal-300">0.4 mm</span>
                                 </div>
-                                <input id="inp-mark-depth" type="range" min="0.2" max="2.5" step="0.1" value="0.4" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                                <input id="inp-mark-depth" type="range" min="0.2" max="2.5" step="0.1" value="0.4" class="w-full">
                             </div>
 
                             <div>
-                                <div class="flex justify-between text-xs mb-1">
-                                    <span class="text-slate-600 dark:text-slate-300">Rotation</span>
-                                    <span id="val-mark-rot" class="font-mono font-bold text-teal-700 dark:text-teal-300">0°</span>
+                                <div class="flex justify-between text-xs mb-1.5">
+                                    <label for="inp-mark-rot" class="font-medium text-slate-700 dark:text-slate-200">Rotation</label>
+                                    <span id="val-mark-rot" class="font-mono font-semibold text-teal-700 dark:text-teal-300">0°</span>
                                 </div>
-                                <input id="inp-mark-rot" type="range" min="-180" max="180" step="5" value="0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                                <input id="inp-mark-rot" type="range" min="-180" max="180" step="5" value="0" class="w-full">
                             </div>
                         </div>
                     </div>
                 </div>
+            </section>
+        </div>
+
+        <!-- PIED DE PANNEAU FIXE : ACTIONS D'EXPORTATION TOUJOURS ACCESSIBLES (Apple HIG) -->
+        <footer class="p-3 hairline-t space-y-2 shrink-0 bg-white/30 dark:bg-slate-950/25">
+            <div class="grid grid-cols-2 gap-1.5">
+                <button id="btn-export-box" type="button" class="py-2 px-3 rounded-full liquid-pill hover:opacity-90 text-slate-900 dark:text-white font-semibold text-xs transition flex items-center justify-center gap-1.5" title="Télécharger uniquement la boîte en STL">
+                    <svg class="w-3.5 h-3.5 text-teal-600 dark:text-teal-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    <span>Boîte (.STL)</span>
+                </button>
+                <button id="btn-export-lid" type="button" class="py-2 px-3 rounded-full liquid-pill hover:opacity-90 text-slate-900 dark:text-white font-semibold text-xs transition flex items-center justify-center gap-1.5" title="Télécharger uniquement le couvercle en STL">
+                    <svg class="w-3.5 h-3.5 text-teal-600 dark:text-teal-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    <span>Couvercle (.STL)</span>
+                </button>
             </div>
 
-            <!-- 5. EXPORTATION (.STL & .OBJ) -->
-            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
-                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-export">
-                    <span>5. Exportation (.STL & .OBJ)</span>
-                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+            <button id="btn-export-dividers" type="button" class="hidden w-full py-1.5 px-3 rounded-full liquid-pill hover:opacity-90 text-teal-800 dark:text-teal-200 font-semibold text-xs transition">
+                Télécharger l'insert amovible (.STL)
+            </button>
+
+            <div class="grid grid-cols-5 gap-1.5">
+                <button id="btn-export-both" type="button" class="col-span-3 py-2.5 px-3 rounded-full seg-btn-active hover:opacity-95 text-xs transition flex items-center justify-center gap-1.5">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
                     </svg>
+                    <span>Exporter Plateau (.STL)</span>
                 </button>
-                <div id="sec-export" class="accordion-content px-3.5 pb-4 pt-2.5 space-y-2.5 border-t border-slate-400/20">
-                    <div class="grid grid-cols-2 gap-2">
-                        <button id="btn-export-box" type="button" class="py-2 px-3 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold text-xs shadow-md shadow-teal-500/20 ring-1 ring-white/60 transition">
-                            Boîte (.STL)
-                        </button>
-                        <button id="btn-export-lid" type="button" class="py-2 px-3 rounded-full bg-gradient-to-b from-indigo-400 to-blue-600 hover:from-indigo-300 hover:to-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/20 ring-1 ring-white/50 transition">
-                            Couvercle (.STL)
-                        </button>
-                    </div>
-                    <button id="btn-export-dividers" type="button" class="hidden w-full py-2 px-3 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-bold text-xs shadow-md transition">
-                        Séparations amovibles (.STL)
-                    </button>
-                    <button id="btn-export-both" type="button" class="w-full py-2 px-3 rounded-full liquid-pill hover:bg-white/85 dark:hover:bg-slate-700/80 text-slate-800 dark:text-white font-semibold text-xs transition">
-                        Plateau complet (.STL)
-                    </button>
-                    <button id="btn-export-both-obj" type="button" class="w-full py-2 px-3 rounded-full liquid-pill hover:bg-white/85 dark:hover:bg-slate-700/80 text-emerald-700 dark:text-emerald-300 font-semibold text-xs transition">
-                        Plateau complet (.OBJ Multi-couleurs)
-                    </button>
-                </div>
+                <button id="btn-export-both-obj" type="button" class="col-span-2 py-2.5 px-2.5 rounded-full liquid-pill hover:opacity-90 text-slate-800 dark:text-slate-100 font-semibold text-xs transition" title="Export multi-couleurs pour AMS / MMU">
+                    Plateau (.OBJ)
+                </button>
             </div>
-        </div>
+        </footer>
     </aside>
 
-    <!-- ZONE D'APERÇU 3D (Liquid Glass Frame) -->
-    <main class="relative z-10 flex-1 h-[46vh] md:h-full liquid-glass rounded-3xl overflow-hidden">
+    <!-- =========================================================
+         SCÈNE 3D INTERACTIVE (Liquid Glass Viewport)
+         ========================================================= -->
+    <main aria-label="Aperçu 3D interactif" class="relative z-10 flex-1 h-[46vh] md:h-full liquid-glass rounded-[26px] overflow-hidden">
         <div id="canvas-container" class="w-full h-full"></div>
 
-        <!-- Barre supérieure des modes de vue -->
+        <!-- Barre d'outils flottante supérieure -->
         <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-            <div class="flex items-center gap-1 bg-slate-900/10 dark:bg-white/10 backdrop-blur-xl p-1 rounded-full border border-white/60 dark:border-white/15 shadow-lg pointer-events-auto">
-                <button type="button" class="view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition" data-mode="exploded">Éclaté</button>
-                <button type="button" class="view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white transition" data-mode="closed">Fermé</button>
-                <button type="button" class="view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white transition" data-mode="plate">Plateau 3D</button>
+            <div class="flex items-center gap-1.5 pointer-events-auto">
+                <!-- Bouton masquer/afficher l'inspecteur sur bureau -->
+                <button id="btn-toggle-sidebar" type="button" class="hidden md:flex liquid-pill w-8 h-8 rounded-full items-center justify-center text-slate-700 dark:text-slate-200 hover:opacity-90 transition" title="Afficher ou masquer l'inspecteur (I)" aria-label="Afficher ou masquer l'inspecteur" aria-expanded="true">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="16" rx="3"/>
+                        <line x1="9" y1="4" x2="9" y2="20"/>
+                    </svg>
+                </button>
+
+                <!-- Contrôle segmenté des vues -->
+                <div class="flex items-center gap-0.5 liquid-pill p-1 rounded-full" role="group" aria-label="Mode d'assemblage 3D">
+                    <button type="button" class="view-mode-btn px-3 py-1 rounded-full text-xs seg-btn-active transition" data-mode="exploded" aria-pressed="true">Éclaté</button>
+                    <button type="button" class="view-mode-btn px-3 py-1 rounded-full text-xs seg-btn-idle transition" data-mode="closed" aria-pressed="false">Fermé</button>
+                    <button type="button" class="view-mode-btn px-3 py-1 rounded-full text-xs seg-btn-idle transition" data-mode="plate" aria-pressed="false">Plateau 3D</button>
+                </div>
             </div>
 
-            <div class="flex items-center gap-2.5 liquid-pill px-3.5 py-1.5 rounded-full shadow-lg pointer-events-auto text-xs text-slate-800 dark:text-slate-100">
+            <!-- Outils d'inspection & Recentrer la vue -->
+            <div class="flex items-center gap-2 liquid-pill px-3 py-1.5 rounded-full pointer-events-auto text-xs text-slate-800 dark:text-slate-100">
                 <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
-                    <input id="chk-wireframe" type="checkbox" class="rounded accent-teal-500">
+                    <input id="chk-wireframe" type="checkbox" class="rounded accent-teal-600">
                     <span>Filaire</span>
                 </label>
-                <span class="opacity-40">|</span>
+                <span class="opacity-30" aria-hidden="true">|</span>
                 <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
-                    <input id="chk-section" type="checkbox" class="rounded accent-teal-500">
+                    <input id="chk-section" type="checkbox" class="rounded accent-teal-600">
                     <span>Coupe</span>
                 </label>
+                <span class="opacity-30" aria-hidden="true">|</span>
+                <button id="btn-reset-camera" type="button" class="font-semibold text-teal-700 dark:text-teal-300 hover:underline transition" title="Recentrer la caméra (R)">
+                    Recentrer
+                </button>
             </div>
         </div>
 
-        <!-- Glisseur de position et pivot de coupe -->
-        <div id="clip-slider-panel" class="hidden absolute top-16 right-3 liquid-glass p-3.5 rounded-2xl w-64 z-10 space-y-2.5 text-slate-900 dark:text-white">
+        <!-- Panneau de contrôle du plan de coupe -->
+        <div id="clip-slider-panel" class="hidden absolute top-14 right-3 liquid-glass p-3.5 rounded-2xl w-64 z-10 space-y-2.5 text-slate-900 dark:text-white">
             <div>
-                <div class="flex justify-between text-xs mb-1">
-                    <span class="font-semibold">Position de la coupe</span>
-                    <span id="val-clip-pos" class="font-mono font-bold text-teal-700 dark:text-teal-300">0%</span>
+                <div class="flex justify-between text-xs mb-1.5">
+                    <label for="inp-clip-pos" class="font-semibold">Position de la coupe</label>
+                    <span id="val-clip-pos" class="font-mono font-semibold text-teal-700 dark:text-teal-300">0%</span>
                 </div>
-                <input id="inp-clip-pos" type="range" min="-100" max="100" step="1" value="0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                <input id="inp-clip-pos" type="range" min="-100" max="100" step="1" value="0" class="w-full">
             </div>
             <div>
-                <div class="flex justify-between text-xs mb-1">
-                    <span class="font-semibold">Pivot de la coupe</span>
-                    <span id="val-clip-rot" class="font-mono font-bold text-teal-700 dark:text-teal-300">0°</span>
+                <div class="flex justify-between text-xs mb-1.5">
+                    <label for="inp-clip-rot" class="font-semibold">Orientation du plan</label>
+                    <span id="val-clip-rot" class="font-mono font-semibold text-teal-700 dark:text-teal-300">0°</span>
                 </div>
-                <input id="inp-clip-rot" type="range" min="-180" max="180" step="1" value="0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                <input id="inp-clip-rot" type="range" min="-180" max="180" step="1" value="0" class="w-full">
             </div>
         </div>
 
-        <!-- Barre d'état inférieure -->
+        <!-- Barre d'état inférieure : télémétrie d'impression -->
         <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 text-[11px] pointer-events-none">
-            <div class="liquid-pill px-3.5 py-1.5 rounded-full flex items-center gap-2 text-slate-800 dark:text-slate-100 font-medium">
-                <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span id="status-text">Prêt • Maillage fermé (Manifold)</span>
+            <div class="liquid-pill px-3 py-1.5 rounded-full flex items-center gap-2 text-slate-800 dark:text-slate-100 font-medium">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-teal-500" aria-hidden="true"></span>
+                <span id="status-text">Maillage fermé (Manifold)</span>
             </div>
+
             <div class="flex items-center gap-2">
-                <div class="liquid-pill px-3.5 py-1.5 rounded-full flex items-center gap-3 font-semibold text-slate-800 dark:text-slate-100">
-                    <span id="est-weight" class="flex items-center gap-1 text-sky-700 dark:text-sky-300">
-                        <span>~0 g</span>
-                    </span>
-                    <span class="opacity-35">|</span>
-                    <span id="est-time" class="flex items-center gap-1 text-teal-700 dark:text-teal-300">
-                        <span>~0 min</span>
-                    </span>
-                    <span class="opacity-35">|</span>
-                    <span id="est-cost" class="flex items-center gap-1 text-amber-700 dark:text-amber-300">
-                        <span>~0.00 $</span>
-                    </span>
+                <div class="liquid-pill px-3.5 py-1.5 rounded-full flex items-center gap-2.5 font-mono font-semibold text-slate-800 dark:text-slate-100" aria-label="Estimations d'impression 3D">
+                    <span id="est-weight" title="Masse estimée (PLA)">~0 g</span>
+                    <span class="opacity-30" aria-hidden="true">·</span>
+                    <span id="est-time" title="Durée d'impression estimée">~0 min</span>
+                    <span class="opacity-30" aria-hidden="true">·</span>
+                    <span id="est-cost" title="Coût matière estimé">~0.00 $</span>
                 </div>
-                <div class="liquid-pill px-3.5 py-1.5 rounded-full font-mono text-slate-700 dark:text-slate-200 hidden sm:block" id="poly-count">
+                <div class="liquid-pill px-3 py-1.5 rounded-full font-mono text-slate-700 dark:text-slate-200 hidden sm:block" id="poly-count">
                     0 triangles
                 </div>
             </div>
         </div>
     </main>
 
-    <!-- MODALE PRÉFÉRENCES (Liquid Glass) -->
-    <div id="prefs-modal" class="hidden fixed inset-0 bg-slate-950/35 backdrop-blur-md z-50 flex items-center justify-center p-4">
-        <div class="liquid-glass rounded-3xl max-w-sm w-full p-6 space-y-5 text-slate-900 dark:text-white">
-            <div class="flex items-center justify-between border-b border-slate-400/20 pb-3.5">
-                <h2 class="font-bold text-base">Préférences</h2>
-                <button id="btn-close-prefs" type="button" class="p-1.5 rounded-full hover:bg-white/50 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+    <!-- =========================================================
+         MODALE PRÉFÉRENCES (Apple HIG Sheet)
+         ========================================================= -->
+    <div id="prefs-modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title" class="hidden fixed inset-0 bg-slate-950/35 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="liquid-glass rounded-[26px] max-w-sm w-full p-5 space-y-4 text-slate-900 dark:text-white">
+            <div class="flex items-center justify-between hairline-b pb-3">
+                <h2 id="prefs-title" class="font-display font-bold text-base">Préférences</h2>
+                <button id="btn-close-prefs" type="button" class="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition" aria-label="Fermer les préférences">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
                 </button>
@@ -728,134 +854,119 @@
 
             <div class="space-y-3.5 text-xs">
                 <div>
-                    <label class="block font-semibold mb-1.5 text-slate-600 dark:text-slate-300">Thème d'affichage</label>
-                    <select id="pref-theme" class="w-full p-2.5 rounded-2xl liquid-input font-medium focus:outline-none focus:border-teal-500">
+                    <label for="pref-theme" class="block font-semibold mb-1.5 text-slate-700 dark:text-slate-200">Apparence</label>
+                    <select id="pref-theme" class="w-full p-2.5 rounded-xl liquid-input font-medium">
                         <option value="auto">Automatique (Système)</option>
-                        <option value="dark">Foncé</option>
-                        <option value="light">Pâle</option>
+                        <option value="light">Clair</option>
+                        <option value="dark">Sombre</option>
                     </select>
                 </div>
                 <div>
-                    <label class="block font-semibold mb-1.5 text-slate-600 dark:text-slate-300">Unité de mesure</label>
-                    <select id="pref-unit" class="w-full p-2.5 rounded-2xl liquid-input font-medium focus:outline-none focus:border-teal-500">
-                        <option value="mm">Millimètres (MM)</option>
-                        <option value="in">Pouces (IN)</option>
+                    <label for="pref-unit" class="block font-semibold mb-1.5 text-slate-700 dark:text-slate-200">Unité de mesure</label>
+                    <select id="pref-unit" class="w-full p-2.5 rounded-xl liquid-input font-medium">
+                        <option value="mm">Millimètres (mm)</option>
+                        <option value="in">Pouces (in)</option>
                     </select>
                 </div>
                 <div>
-                    <label class="block font-semibold mb-1.5 text-slate-600 dark:text-slate-300">Dimensions du plateau</label>
-                    <select id="pref-plate" class="w-full p-2.5 rounded-2xl liquid-input font-medium focus:outline-none focus:border-teal-500">
-                        <option value="256">A1 (256 × 256 mm)</option>
-                        <option value="180">A1 Mini (180 × 180 mm)</option>
+                    <label for="pref-plate" class="block font-semibold mb-1.5 text-slate-700 dark:text-slate-200">Volume d'impression (Plateau)</label>
+                    <select id="pref-plate" class="w-full p-2.5 rounded-xl liquid-input font-medium">
+                        <option value="256">Standard (256 × 256 mm)</option>
+                        <option value="180">Compact (180 × 180 mm)</option>
                     </select>
                 </div>
             </div>
 
-            <div class="pt-2 flex justify-end">
-                <button id="btn-save-prefs" type="button" class="px-5 py-2.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold text-xs transition shadow-lg shadow-teal-500/25 ring-1 ring-white/60">
+            <div class="pt-1 flex justify-end">
+                <button id="btn-save-prefs" type="button" class="px-5 py-2 rounded-full seg-btn-active text-xs transition">
+                    Terminer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODALE AIDE & RACCOURCIS CLAVIER
+         ========================================================= -->
+    <div id="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title" class="hidden fixed inset-0 bg-slate-950/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="liquid-glass rounded-[26px] max-w-2xl w-full max-h-[86vh] flex flex-col overflow-hidden text-slate-900 dark:text-white">
+            <div class="px-5 py-4 hairline-b flex items-center justify-between shrink-0">
+                <div>
+                    <h2 id="help-title" class="font-display font-bold text-base leading-tight">Guide d'utilisation & Raccourcis</h2>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">Concevez et exportez vos boîtes paramétriques pour l'impression 3D</p>
+                </div>
+                <button id="btn-close-help" type="button" class="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition" aria-label="Fermer l'aide">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="p-5 overflow-y-auto space-y-3 text-xs leading-relaxed">
+                <div class="liquid-card p-3.5 rounded-2xl space-y-1">
+                    <h3 class="font-semibold text-[13px] text-teal-700 dark:text-teal-300">1. Profil de base ou import SVG</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        Sélectionnez une forme géométrique (Rectangle, Cercle, Hexagone, Octogone, Étoile, Cœur) ou glissez-déposez n'importe quel fichier vectoriel <code>.svg</code>. Le curseur de lissage adoucit les angles trop fins pour la buse.
+                    </p>
+                </div>
+
+                <div class="liquid-card p-3.5 rounded-2xl space-y-1">
+                    <h3 class="font-semibold text-[13px] text-teal-700 dark:text-teal-300">2. Compartiments interactifs</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        En mode <strong>Grille</strong> ou <strong>Radial</strong>, faites glisser les poignées circulaires pour redimensionner les cases au millimètre près, ou cliquez sur un segment de cloison pour fusionner deux compartiments.
+                    </p>
+                </div>
+
+                <div class="liquid-card p-3.5 rounded-2xl space-y-1">
+                    <h3 class="font-semibold text-[13px] text-teal-700 dark:text-teal-300">3. Couvercle, tolérance et gravure</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        Choisissez un couvercle <strong>Coiffant</strong> (extérieur) ou <strong>Emboîtable</strong> (intérieur). Un jeu mécanique entre <code>0.25 mm</code> et <code>0.35 mm</code> offre un ajustement optimal sur la plupart des imprimantes FDM.
+                    </p>
+                </div>
+
+                <div class="liquid-card p-3.5 rounded-2xl space-y-1.5">
+                    <h3 class="font-semibold text-[13px] text-teal-700 dark:text-teal-300">Raccourcis clavier</h3>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-0.5 text-[11px]">
+                        <div class="flex items-center justify-between liquid-input px-2.5 py-1.5 rounded-lg">
+                            <span>Vue Éclatée</span>
+                            <kbd class="font-mono font-bold">1</kbd>
+                        </div>
+                        <div class="flex items-center justify-between liquid-input px-2.5 py-1.5 rounded-lg">
+                            <span>Vue Fermée</span>
+                            <kbd class="font-mono font-bold">2</kbd>
+                        </div>
+                        <div class="flex items-center justify-between liquid-input px-2.5 py-1.5 rounded-lg">
+                            <span>Plateau 3D</span>
+                            <kbd class="font-mono font-bold">3</kbd>
+                        </div>
+                        <div class="flex items-center justify-between liquid-input px-2.5 py-1.5 rounded-lg">
+                            <span>Recentrer vue</span>
+                            <kbd class="font-mono font-bold">R</kbd>
+                        </div>
+                        <div class="flex items-center justify-between liquid-input px-2.5 py-1.5 rounded-lg">
+                            <span>Inspecteur</span>
+                            <kbd class="font-mono font-bold">I</kbd>
+                        </div>
+                        <div class="flex items-center justify-between liquid-input px-2.5 py-1.5 rounded-lg">
+                            <span>Fermer modale</span>
+                            <kbd class="font-mono font-bold">Échap</kbd>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 hairline-t flex justify-end shrink-0">
+                <button id="btn-confirm-help" type="button" class="px-5 py-2 rounded-full seg-btn-active text-xs transition">
                     Fermer
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- MODALE AIDE (Liquid Glass) -->
-    <div id="help-modal" class="hidden fixed inset-0 bg-slate-950/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
-        <div class="liquid-glass rounded-3xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden text-slate-900 dark:text-white">
-            <div class="p-5 border-b border-slate-400/20 flex items-center justify-between shrink-0">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-teal-500 flex items-center justify-center text-slate-950 font-bold shadow">
-                        ?
-                    </div>
-                    <div>
-                        <h2 class="font-bold text-base leading-tight">Guide d'utilisation complet</h2>
-                        <p class="text-[11px] text-slate-600 dark:text-slate-300/80">Comment concevoir et exporter vos boîtes sur mesure pour l'impression 3D</p>
-                    </div>
-                </div>
-                <button id="btn-close-help" type="button" class="p-1.5 rounded-full hover:bg-white/50 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                    </svg>
-                </button>
-            </div>
-
-            <div class="p-5 overflow-y-auto space-y-4 text-xs leading-relaxed">
-                <!-- Étape 1 -->
-                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
-                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">1. Forme 2D de base ou import SVG</h3>
-                    <p class="text-slate-700 dark:text-slate-200">
-                        Cliquez sur les onglets du panneau de gauche pour les ouvrir. Choisissez une <strong>forme géométrique</strong> (Rectangle, Cercle, Hexagone, Octogone, Étoile, Cœur) et ajustez sa largeur, sa profondeur et l'arrondi des coins.
-                    </p>
-                    <p class="text-slate-600 dark:text-slate-300">
-                        <strong>Mode Importer SVG :</strong> Glissez-déposez un fichier <code>.svg</code> vectoriel (ou testez avec les exemples <em>Blason</em>, <em>Nuage</em>, <em>Feuille</em>). Le curseur de <em>Lissage</em> permet d'adoucir les détails trop fins pour l'impression 3D.
-                    </p>
-                </div>
-
-                <!-- Étape 2 -->
-                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
-                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">2. Hauteur & Parois de la boîte</h3>
-                    <p class="text-slate-700 dark:text-slate-200">
-                        Définissez la hauteur totale, l'épaisseur des parois verticales et l'épaisseur du fond (un multiple de votre diamètre de buse, ex. <code>2.4 mm</code> pour une buse de 0.4 mm, assure une solidité optimale). L'encadré calcule automatiquement la <strong>hauteur utile</strong> et le <strong>volume intérieur en mL</strong>.
-                    </p>
-                </div>
-
-                <!-- Étape 3 -->
-                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
-                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">3. Séparations intérieures interactives</h3>
-                    <p class="text-slate-700 dark:text-slate-200">
-                        Ajoutez des compartiments en <strong>Grille</strong> (colonnes × rangées) ou en <strong>Radial</strong> (parts autour d'un moyeu central optionnel) :
-                    </p>
-                    <ul class="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-300">
-                        <li><strong>Déplacer les cloisons :</strong> Faites glisser les poignées circulaires sur le schéma 2D pour créer des compartiments asymétriques au millimètre près.</li>
-                        <li><strong>Fusionner des cases :</strong> Cliquez directement sur un segment de cloison pour le supprimer et réunir deux compartiments adjacents.</li>
-                        <li><strong>Cloisons amovibles (insert) :</strong> Cochez cette option pour générer un panier séparateur indépendant avec un jeu de <code>0.25 mm</code>.</li>
-                    </ul>
-                </div>
-
-                <!-- Étape 4 -->
-                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
-                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">4. Couvercle & Fermeture</h3>
-                    <p class="text-slate-700 dark:text-slate-200">
-                        <strong>Overlap Ext. :</strong> Couvercle coiffant dont la jupe entoure l'extérieur de la boîte.<br>
-                        <strong>Overlap Int. :</strong> Couvercle emboîtable dont le rebord s'insère à l'intérieur des parois.<br>
-                        Réglez le <strong>jeu mécanique</strong> (<code>0.25</code> à <code>0.35 mm</code> recommandé selon la précision de votre imprimante) pour un emboîtement ni trop lâche, ni trop serré.
-                    </p>
-                </div>
-
-                <!-- Aperçu 3D -->
-                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
-                    <h3 class="font-bold text-sm text-sky-700 dark:text-sky-300">Navigation & Inspection 3D</h3>
-                    <ul class="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-300">
-                        <li><strong>Souris / Tactile :</strong> Clic gauche (ou 1 doigt) pour pivoter, molette (ou pincement) pour zoomer, clic droit (ou 2 doigts) pour déplacer la vue.</li>
-                        <li><strong>Modes d'affichage :</strong> Basculez entre <em>Éclaté</em>, <em>Fermé</em> (pour vérifier l'assemblage) et <em>Plateau 3D</em> (pièces orientées prêtes à imprimer, couvercle retourné à plat).</li>
-                        <li><strong>Filaire & Coupe :</strong> Activez <em>Coupe</em> pour inspecter l'intérieur et les jeux mécaniques grâce à une vue en coupe hachurée dynamique.</li>
-                        <li><strong>Estimations :</strong> La barre inférieure affiche en temps réel le poids de filament (PLA), le temps d'impression estimé et le coût matière.</li>
-                    </ul>
-                </div>
-
-                <!-- Étape 5 -->
-                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1.5">
-                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">5. Exportation (.STL & .OBJ)</h3>
-                    <p class="text-slate-700 dark:text-slate-200">
-                        Téléchargez chaque pièce séparément au format <strong>.STL</strong> (Boîte, Couvercle, Insert amovible), l'ensemble disposé sur le <strong>Plateau complet (.STL)</strong>, ou le <strong>Plateau complet (.OBJ)</strong> qui conserve les groupes et couleurs pour les imprimantes multi-matériaux (AMS / MMU).
-                    </p>
-                </div>
-            </div>
-
-            <div class="p-4 border-t border-slate-400/20 flex justify-end shrink-0">
-                <button id="btn-confirm-help" type="button" class="px-5 py-2 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold text-xs transition shadow-lg shadow-teal-500/25 ring-1 ring-white/60">
-                    J'ai compris
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- NOTIFICATION -->
-    <div id="toast-box" class="hidden fixed bottom-14 right-4 z-50 border border-emerald-400/60 bg-emerald-950/85 backdrop-blur-xl text-emerald-100 px-4 py-2.5 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 transition-all">
-        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
-        </svg>
-        <span id="toast-msg">Fichier STL généré !</span>
+    <!-- NOTIFICATION FLOTTANTE (ARIA Live) -->
+    <div id="toast-box" role="status" aria-live="polite" class="hidden fixed bottom-14 right-4 z-50 liquid-pill px-4 py-2.5 rounded-full text-slate-900 dark:text-white text-xs font-semibold flex items-center gap-2 transition-all">
+        <span class="w-2 h-2 rounded-full bg-teal-500" aria-hidden="true"></span>
+        <span id="toast-msg">Fichier exporté</span>
     </div>
 
     <script>
@@ -866,7 +977,7 @@
             theme: 'auto',
             unit: 'mm',
             plateSize: 256,
-            sourceType: 'geom', // 'geom' | 'svg'
+            sourceType: 'geom',
             shapeType: 'rect',
             width: 90,
             depth: 65,
@@ -878,41 +989,35 @@
             wallThickness: 2.4,
             bottomThickness: 2.4,
             boxColor: '#e2e8f0',
-            // Séparations intérieures
-            divType: 'none', // 'none' | 'grid' | 'radial'
+            divType: 'none',
             divCols: 2,
             divRows: 2,
-            divColSplits: [0.5], // Positions normalisées (0..1) des cloisons verticales
-            divRowSplits: [0.5], // Positions normalisées (0..1) des cloisons horizontales
-            divRadialAngles: [0, 60, 120, 180, 240, 300], // Angles en degrés des rayons
+            divColSplits: [0.5],
+            divRowSplits: [0.5],
+            divRadialAngles: [0, 60, 120, 180, 240, 300],
             divSectors: 6,
             divHubDiam: 0,
             divThickness: 1.6,
             divHeightPct: 100,
             divRemovable: false,
             divColor: '#94a3b8',
-            divClosedVWalls: {}, // "c,r": true/false
-            divClosedHWalls: {}, // "c,r": true/false
-            divClosedRadial: {}, // "s": true/false
-            // Couvercle & Fermeture
-            overlapType: 'outer', // 'outer' | 'inner'
+            divClosedVWalls: {},
+            divClosedHWalls: {},
+            divClosedRadial: {},
+            overlapType: 'outer',
             overlapHeight: 10,
             lidTopThickness: 2.4,
             skirtThickness: 2.0,
             clearance: 0.30,
             lidColor: '#14b8a6',
-            lidMarkType: 'none', // 'none' | 'text' | 'logo'
-            lidMarkMode: 'outline', // 'engrave' | 'outline' | 'emboss'
+            lidMarkType: 'none',
+            lidMarkMode: 'outline',
             lidMarkText: 'BOÎTE',
             lidMarkFont: "'Open Sans', sans-serif",
-            lidLogoImage: null,
-            lidLogoInvert: true,
             lidOutlineWidth: 0.2,
             lidMarkSize: 65,
             lidMarkDepth: 0.4,
             lidMarkRot: 0,
-            lidLogoMap: null,
-            lidLogoRes: 0,
             lidSvgRawText: null,
             loadedFonts: {},
             viewMode: 'exploded',
@@ -936,7 +1041,7 @@
             document.getElementById('toast-msg').textContent = msg;
             box.classList.remove('hidden');
             clearTimeout(window._toastTimer);
-            window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+            window._toastTimer = setTimeout(() => box.classList.add('hidden'), 2800);
         }
 
         // ==========================================
@@ -946,7 +1051,9 @@
         const scene = new THREE.Scene();
 
         const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.5, 2500);
-        camera.position.set(130, 125, 165);
+        const DEFAULT_CAM_POS = new THREE.Vector3(130, 125, 165);
+        const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 28, 0);
+        camera.position.copy(DEFAULT_CAM_POS);
 
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
         renderer.setSize(container.clientWidth, container.clientHeight);
@@ -959,9 +1066,15 @@
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.06;
-        controls.target.set(0, 28, 0);
+        controls.target.copy(DEFAULT_CAM_TARGET);
 
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+        function resetCameraView() {
+            camera.position.copy(DEFAULT_CAM_POS);
+            controls.target.copy(DEFAULT_CAM_TARGET);
+            controls.update();
+        }
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.68);
         scene.add(ambientLight);
 
         const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.85);
@@ -1016,8 +1129,13 @@
             }
             buildPlateGroup = new THREE.Group();
             const size = state.plateSize || 256;
-            const isLight = document.body.classList.contains('theme-light');
-            const grid = new THREE.GridHelper(size, Math.round(size / 16), isLight ? 0x64748b : 0x334155, isLight ? 0xcbd5e1 : 0x1e293b);
+            const isDark = document.documentElement.classList.contains('dark');
+            const grid = new THREE.GridHelper(
+                size,
+                Math.round(size / 16),
+                isDark ? 0x334155 : 0x94a3b8,
+                isDark ? 0x1e293b : 0xcbd5e1
+            );
             buildPlateGroup.add(grid);
             scene.add(buildPlateGroup);
         }
@@ -1026,7 +1144,6 @@
             const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
             const useDark = state.theme === 'dark' || (state.theme === 'auto' && prefersDark);
             document.documentElement.classList.toggle('dark', useDark);
-            document.body.classList.toggle('theme-light', !useDark);
             rebuildBuildPlateGrid();
         }
         if (window.matchMedia) {
@@ -1211,7 +1328,7 @@
         }
 
         // ==========================================
-        // MARQUAGE VECTORIEL HAUTE PRÉCISION (TEXTE & SVG)
+        // 4. MARQUAGE VECTORIEL (TEXTE & SVG)
         // ==========================================
         const FONT_URLS = {
             "'Bebas Neue', sans-serif": "https://cdn.jsdelivr.net/fontsource/fonts/bebas-neue@latest/latin-400-normal.ttf",
@@ -1354,7 +1471,6 @@
 
             if (!rawPolys || rawPolys.length === 0) return [];
 
-            // Calculer la boîte englobante des polygones vectoriels bruts
             let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
             for (const poly of rawPolys) {
                 for (const p of poly) {
@@ -1378,7 +1494,6 @@
             const cosR = Math.cos(rotRad);
             const sinR = Math.sin(rotRad);
 
-            // Mise à l'échelle et rotation vectorielle exacte (en repère Shape 2D : Y inversé par rapport à opentype)
             const scaledPaths = new ClipperLib.Paths();
             for (const poly of rawPolys) {
                 const cPath = [];
@@ -1395,7 +1510,6 @@
                 if (cPath.length >= 3) scaledPaths.push(cPath);
             }
 
-            // Normaliser l'union vectorielle avec remplissage pair-impair (gère parfaitement les trous internes des lettres O, A, B, etc.)
             const unifiedPaths = new ClipperLib.Paths();
             const cUnion = new ClipperLib.Clipper();
             cUnion.AddPaths(scaledPaths, ClipperLib.PolyType.ptSubject, true);
@@ -1408,7 +1522,6 @@
 
             let finalPaths = unifiedPaths;
 
-            // Mode Contour : générer un ruban vectoriel d'épaisseur exacte state.lidOutlineWidth
             if (state.lidMarkMode === 'outline') {
                 const halfStroke = Math.max(0.08, (state.lidOutlineWidth || 0.2) * 0.5);
                 const outerExp = new ClipperLib.Paths();
@@ -1434,7 +1547,6 @@
                 finalPaths = ringPaths;
             }
 
-            // Découper pour garantir que le marquage reste strictement à l'intérieur du couvercle
             if (safeClipPoly && safeClipPoly.length >= 3) {
                 const clipped = new ClipperLib.Paths();
                 const cClip = new ClipperLib.Clipper();
@@ -1456,7 +1568,6 @@
             return finalPaths;
         }
 
-        // Plaque de couvercle vectorielle haute précision (gravure en creux ou relief par extrusion exacte)
         function createMarkedLidCapGeometry(capPoly, height, yBase, innerSafePoly) {
             if (state.lidMarkType === 'none') {
                 return createExtrudedPlateGeometry(capPoly, height, yBase);
@@ -1480,7 +1591,6 @@
             const maxSafeEngrave = Math.max(0.2, Math.min(height - 0.8, height * 0.55));
             const depth = isEngrave ? Math.min(state.lidMarkDepth, maxSafeEngrave) : state.lidMarkDepth;
 
-            // Convertir les chemins Clipper en PolyTree -> Shapes Three.js
             const markTree = new ClipperLib.PolyTree();
             const cTree = new ClipperLib.Clipper();
             cTree.AddPaths(markPaths, ClipperLib.PolyType.ptSubject, true);
@@ -1496,7 +1606,6 @@
             }
 
             if (!isEngrave) {
-                // MODE RELIEF : plaque de base pleine + extrusion vectorielle nette posée sur le dessus
                 const baseGeom = createExtrudedPlateGeometry(capPoly, height, yBase);
                 const reliefGeom = new THREE.ExtrudeGeometry(markShapes, {
                     depth: depth,
@@ -1508,9 +1617,6 @@
                 reliefGeom.computeVertexNormals();
                 return [baseGeom, reliefGeom];
             } else {
-                // MODE GRAVURE / CONTOUR :
-                // 1) Fond plein de la plaque (épaisseur = height - depth)
-                // 2) Couronne supérieure (épaisseur = depth) percée des formes exactes du texte/SVG
                 const baseThickness = Math.max(0.6, height - depth);
                 const baseGeom = createExtrudedPlateGeometry(capPoly, baseThickness, yBase);
 
@@ -1580,6 +1686,9 @@
             return shapes;
         }
 
+        // ==========================================
+        // 5. ÉDITEUR INTERACTIF DE COMPARTIMENTS
+        // ==========================================
         function syncDividerSplits() {
             const targetV = Math.max(0, state.divCols - 1);
             if (state.divColSplits.length !== targetV) {
@@ -1621,7 +1730,6 @@
                 ? getInnerBounds(innerPoly)
                 : { minX: -40, maxX: 40, minY: -30, maxY: 30, spanX: 80, spanY: 60 };
 
-            // 1. Éditeur Grille (cloisons déplaçables par poignée + cliquables pour fusionner)
             const gridContainer = document.getElementById('grid-merge-editor');
             if (gridContainer) {
                 const cols = state.divCols;
@@ -1637,18 +1745,18 @@
                 const colPx = xTicks.map(t => pad + t * innerW);
                 const rowPx = yTicks.map(t => pad + t * innerH);
 
-                let svg = `<svg id="svg-grid-editor" viewBox="0 0 ${svgW} ${svgH}" class="w-full max-w-[260px] rounded-xl border border-slate-400/30 bg-slate-900/50 touch-none select-none">`;
+                let svg = `<svg id="svg-grid-editor" viewBox="0 0 ${svgW} ${svgH}" class="w-full max-w-[260px] rounded-xl border border-slate-400/30 bg-slate-900/60 touch-none select-none">`;
                 svg += `<rect x="${pad}" y="${pad}" width="${innerW}" height="${innerH}" rx="4" fill="rgba(20,184,166,0.08)" stroke="#64748b" stroke-width="1.5"/>`;
 
                 for (let c = 0; c < cols; c++) {
                     const cx = (colPx[c] + colPx[c + 1]) / 2;
                     const wMm = (xTicks[c + 1] - xTicks[c]) * bounds.spanX;
-                    svg += `<text x="${cx}" y="${pad - 4}" text-anchor="middle" fill="#94a3b8" font-size="8" font-family="monospace">${wMm.toFixed(0)}mm</text>`;
+                    svg += `<text x="${cx}" y="${pad - 4}" text-anchor="middle" fill="#cbd5e1" font-size="8" font-family="monospace">${wMm.toFixed(0)}mm</text>`;
                 }
                 for (let r = 0; r < rows; r++) {
                     const cy = (rowPx[r] + rowPx[r + 1]) / 2;
                     const hMm = (yTicks[r + 1] - yTicks[r]) * bounds.spanY;
-                    svg += `<text x="${svgW - 3}" y="${cy + 3}" text-anchor="end" fill="#94a3b8" font-size="8" font-family="monospace">${hMm.toFixed(0)}</text>`;
+                    svg += `<text x="${svgW - 3}" y="${cy + 3}" text-anchor="end" fill="#cbd5e1" font-size="8" font-family="monospace">${hMm.toFixed(0)}</text>`;
                 }
 
                 for (let c = 0; c < cols - 1; c++) {
@@ -1708,7 +1816,7 @@
                         const rightPct = Math.round((nextT - curT) * 100);
                         const leftMm = formatDim((curT - prevT) * bounds.spanX);
                         const rightMm = formatDim((nextT - curT) * bounds.spanX);
-                        readoutEl.textContent = `Gauche : ${leftPct}% (${leftMm})  |  Droite : ${rightPct}% (${rightMm})`;
+                        readoutEl.textContent = `Gauche : ${leftPct}% (${leftMm}) · Droite : ${rightPct}% (${rightMm})`;
                     } else {
                         const prevT = idx === 0 ? 0 : state.divRowSplits[idx - 1];
                         const curT = state.divRowSplits[idx];
@@ -1717,7 +1825,7 @@
                         const botPct = Math.round((nextT - curT) * 100);
                         const topMm = formatDim((curT - prevT) * bounds.spanY);
                         const botMm = formatDim((nextT - curT) * bounds.spanY);
-                        readoutEl.textContent = `Haut : ${topPct}% (${topMm})  |  Bas : ${botPct}% (${botMm})`;
+                        readoutEl.textContent = `Haut : ${topPct}% (${topMm}) · Bas : ${botPct}% (${botMm})`;
                     }
                 }
 
@@ -1774,14 +1882,13 @@
                 });
             }
 
-            // 2. Éditeur Radial
             const radialContainer = document.getElementById('radial-merge-editor');
             if (radialContainer) {
                 const n = state.divSectors;
                 const angles = state.divRadialAngles;
                 const size = 180;
                 const cx = size / 2, cy = size / 2, r = 68;
-                let svg = `<svg id="svg-radial-editor" viewBox="0 0 ${size} ${size}" class="w-44 h-44 rounded-full border border-slate-400/30 bg-slate-900/50 touch-none select-none">`;
+                let svg = `<svg id="svg-radial-editor" viewBox="0 0 ${size} ${size}" class="w-44 h-44 rounded-full border border-slate-400/30 bg-slate-900/60 touch-none select-none">`;
                 svg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="rgba(20,184,166,0.08)" stroke="#64748b" stroke-width="1.5"/>`;
 
                 for (let s = 0; s < n; s++) {
@@ -1816,7 +1923,7 @@
                     const spanAfter = ((nextA - curA) % 360 + 360) % 360 || 360;
                     const pctBefore = Math.round((spanBefore / 360) * 100);
                     const pctAfter = Math.round((spanAfter / 360) * 100);
-                    rReadoutEl.textContent = `Part A : ${pctBefore}% (${spanBefore.toFixed(0)}°)  |  Part B : ${pctAfter}% (${spanAfter.toFixed(0)}°)`;
+                    rReadoutEl.textContent = `Part A : ${pctBefore}% (${spanBefore.toFixed(0)}°) · Part B : ${pctAfter}% (${spanAfter.toFixed(0)}°)`;
                 }
 
                 rSvgEl.querySelectorAll('[data-rwall]').forEach(el => {
@@ -2016,7 +2123,7 @@
         }
 
         // ==========================================
-        // 5. GÉNÉRATION COMPLÈTE (BOÎTE + SÉPARATIONS + COUVERCLE)
+        // 6. GÉNÉRATION COMPLÈTE DES MODÈLES 3D
         // ==========================================
         function generateModels() {
             let outerPoly = state.sourceType === 'svg' && state.svgText
@@ -2097,12 +2204,10 @@
 
             document.getElementById('btn-export-dividers').classList.toggle('hidden', !divGeom || !state.divRemovable);
 
-            // 3. COUVERCLE (OVERLAP EXTÉRIEUR / INTÉRIEUR)
+            // 3. COUVERCLE
             clearGroup(lidGroup);
             const lidPivotGroup = new THREE.Group();
             lidGroup.add(lidPivotGroup);
-
-            const outerBounds = getPolyBounds2D(outerPoly);
 
             function addGeomOrArray(geomOrList, mat) {
                 const list = Array.isArray(geomOrList) ? geomOrList : [geomOrList];
@@ -2140,7 +2245,7 @@
                 }
             }
 
-            // Dimensions intérieures utiles & volume
+            // Capacité intérieure
             const innerAreaMm2 = Math.abs(polygonArea(innerPoly));
             const availMl = (innerAreaMm2 * innerH) / 1000;
             document.getElementById('val-inner-height').textContent = formatDim(innerH);
@@ -2164,8 +2269,6 @@
                 boxGroup.position.set(0, 0, 0);
                 dividerGroup.position.set(0, state.bottomThickness, 0);
                 lidGroup.rotation.set(0, 0, 0);
-                // En vue fermée, la base du dessus du couvercle (y = overlapH en repère local) repose
-                // exactement sur le sommet des parois de la boîte (y = state.boxHeight) avec un léger jeu vertical (0.15 mm)
                 lidGroup.position.set(0, state.boxHeight - overlapH + 0.15, 0);
             } else if (state.viewMode === 'plate') {
                 const gap = 14;
@@ -2187,14 +2290,13 @@
                 }
             }
 
-            // Estimations d'impression 3D
+            // Télémétrie d'impression 3D
             const mBox = computeGroupMetrics(boxGroup);
             const mDiv = computeGroupMetrics(dividerGroup);
             const mLid = computeGroupMetrics(lidGroup);
             const totalTris = mBox.triangles + mDiv.triangles + mLid.triangles;
             const totalVolMm3 = mBox.volumeMm3 + mDiv.volumeMm3 + mLid.volumeMm3;
 
-            // Calculs basés sur du PLA (densité ~1.24 g/cm³, remplissage ~20% + périmètres) et ~25 $/kg
             const effectiveVolCm3 = (totalVolMm3 / 1000) * 0.65;
             const weightGrams = effectiveVolCm3 * 1.24;
             const estMinutes = Math.max(1, Math.round(weightGrams * 2.1 + 8));
@@ -2204,9 +2306,9 @@
             const mins = estMinutes % 60;
             const timeLabel = hours > 0 ? `~${hours} h ${mins.toString().padStart(2, '0')} min` : `~${mins} min`;
 
-            document.getElementById('est-weight').innerHTML = `<span>~${weightGrams.toFixed(1)} g</span>`;
-            document.getElementById('est-time').innerHTML = `<span>${timeLabel}</span>`;
-            document.getElementById('est-cost').innerHTML = `<span>~${estCost.toFixed(2)} $</span>`;
+            document.getElementById('est-weight').textContent = `~${weightGrams.toFixed(1)} g`;
+            document.getElementById('est-time').textContent = timeLabel;
+            document.getElementById('est-cost').textContent = `~${estCost.toFixed(2)} $`;
             document.getElementById('poly-count').textContent = `${totalTris.toLocaleString('fr-FR')} triangles`;
 
             updateClipPlane(spanX, spanZ);
@@ -2219,7 +2321,6 @@
             const vC = new THREE.Vector3();
             const rel = new THREE.Vector3();
 
-            // Repère orthonormé 2D sur le plan de coupe
             const n = plane.normal.clone().normalize();
             const origin = n.clone().multiplyScalar(-plane.constant);
             const upRef = Math.abs(n.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
@@ -2321,8 +2422,6 @@
 
             if (parsedLoops.length === 0) return null;
 
-            // Fusionner les contours 2D via Clipper (ctUnion + pftEvenOdd) afin d'éliminer
-            // les arêtes internes coplanaires (ex: jonction dessus/jupe du couvercle) et les triangles parasites
             const clipperPaths = parsedLoops.map(l =>
                 l.pts.map(p => ({
                     X: Math.round(p.u * CLIPPER_SCALE),
@@ -2414,7 +2513,7 @@
         }
 
         // ==========================================
-        // 6. EXPORT STL & OBJ
+        // 7. EXPORT STL & OBJ
         // ==========================================
         function exportGroupToSTL(grp, filename) {
             const exporter = new THREE.STLExporter();
@@ -2466,7 +2565,7 @@
                 state.viewMode = 'plate';
                 generateModels();
             }
-            const lines = ['# Générateur de Boîtes 3D - Export Multi-couleurs OBJ'];
+            const lines = ['# Le Boitier 3D - Export Multi-couleurs OBJ'];
             let vOffset = 1;
 
             const parts = [
@@ -2520,22 +2619,41 @@
         }
 
         // ==========================================
-        // 7. ÉCOUTEURS D'ÉVÉNEMENTS UI
+        // 8. ÉCOUTEURS D'ÉVÉNEMENTS UI & CLAVIER
         // ==========================================
         document.querySelectorAll('.accordion-trigger').forEach(btn => {
             btn.addEventListener('click', () => {
                 const target = document.getElementById(btn.dataset.target);
                 const arrow = btn.querySelector('.accordion-arrow');
-                target.classList.toggle('open');
-                arrow.classList.toggle('open');
+                const isOpen = target.classList.toggle('open');
+                arrow.classList.toggle('open', isOpen);
+                btn.setAttribute('aria-expanded', String(isOpen));
             });
         });
+
+        // Toggle Inspecteur latéral (Apple HIG Sidebar Collapsing)
+        const sidebarEl = document.getElementById('inspector-sidebar');
+        const toggleSidebarBtn = document.getElementById('btn-toggle-sidebar');
+        function toggleInspectorSidebar() {
+            const collapsed = sidebarEl.classList.toggle('inspector-collapsed');
+            toggleSidebarBtn.setAttribute('aria-expanded', String(!collapsed));
+            setTimeout(() => {
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            }, 210);
+        }
+        toggleSidebarBtn.addEventListener('click', toggleInspectorSidebar);
 
         // Source : Formes 2D vs SVG
         document.getElementById('btn-source-geom').addEventListener('click', () => {
             state.sourceType = 'geom';
-            document.getElementById('btn-source-geom').className = 'py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
-            document.getElementById('btn-source-svg').className = 'py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
+            const bGeom = document.getElementById('btn-source-geom');
+            const bSvg = document.getElementById('btn-source-svg');
+            bGeom.className = 'py-1.5 rounded-full seg-btn-active transition';
+            bGeom.setAttribute('aria-selected', 'true');
+            bSvg.className = 'py-1.5 rounded-full seg-btn-idle transition';
+            bSvg.setAttribute('aria-selected', 'false');
             document.getElementById('panel-geom').classList.remove('hidden');
             document.getElementById('panel-svg').classList.add('hidden');
             generateModels();
@@ -2543,8 +2661,12 @@
 
         document.getElementById('btn-source-svg').addEventListener('click', () => {
             state.sourceType = 'svg';
-            document.getElementById('btn-source-svg').className = 'py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
-            document.getElementById('btn-source-geom').className = 'py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
+            const bGeom = document.getElementById('btn-source-geom');
+            const bSvg = document.getElementById('btn-source-svg');
+            bSvg.className = 'py-1.5 rounded-full seg-btn-active transition';
+            bSvg.setAttribute('aria-selected', 'true');
+            bGeom.className = 'py-1.5 rounded-full seg-btn-idle transition';
+            bGeom.setAttribute('aria-selected', 'false');
             document.getElementById('panel-svg').classList.remove('hidden');
             document.getElementById('panel-geom').classList.add('hidden');
             if (!state.svgText) state.svgText = SVG_PRESETS.shield;
@@ -2555,9 +2677,11 @@
         document.querySelectorAll('.shape-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 document.querySelectorAll('.shape-btn').forEach(b => {
-                    b.className = 'shape-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition';
+                    b.className = 'shape-btn py-2 px-2 rounded-xl liquid-input hover:border-teal-500 text-slate-800 dark:text-slate-200 font-medium transition';
+                    b.setAttribute('aria-pressed', 'false');
                 });
-                btn.className = 'shape-btn py-2 px-2 rounded-xl bg-teal-500/20 border border-teal-400 text-teal-700 dark:text-teal-300 font-semibold transition';
+                btn.className = 'shape-btn py-2 px-2 rounded-xl bg-teal-500/18 border border-teal-500 text-teal-800 dark:text-teal-200 font-semibold transition';
+                btn.setAttribute('aria-pressed', 'true');
                 state.shapeType = btn.dataset.shape;
 
                 const isPoly = ['hexagon', 'octagon', 'star', 'heart'].includes(state.shapeType);
@@ -2567,7 +2691,7 @@
             });
         });
 
-        // Import fichier SVG & glisser-déposer
+        // Import fichier SVG
         function handleSVGFile(file) {
             if (!file) return;
             const reader = new FileReader();
@@ -2582,12 +2706,18 @@
 
         document.getElementById('inp-svg-file').addEventListener('change', (e) => handleSVGFile(e.target.files?.[0]));
         const dropzone = document.getElementById('svg-dropzone');
-        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('border-teal-400'); });
-        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-teal-400'));
+        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('border-teal-500'); });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-teal-500'));
         dropzone.addEventListener('drop', (e) => {
             e.preventDefault();
-            dropzone.classList.remove('border-teal-400');
+            dropzone.classList.remove('border-teal-500');
             handleSVGFile(e.dataTransfer.files?.[0]);
+        });
+        dropzone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                document.getElementById('inp-svg-file').click();
+            }
         });
 
         document.querySelectorAll('.svg-preset-btn').forEach(btn => {
@@ -2635,16 +2765,14 @@
             });
         });
 
-        // Séparations intérieures (Aucune / Grille / Radial)
+        // Séparations intérieures
         function setDividerType(type) {
             state.divType = type;
             ['none', 'grid', 'radial'].forEach(t => {
                 const btn = document.getElementById(`btn-div-${t}`);
-                if (t === type) {
-                    btn.className = 'py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
-                } else {
-                    btn.className = 'py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
-                }
+                const active = t === type;
+                btn.className = active ? 'py-1.5 rounded-full seg-btn-active transition' : 'py-1.5 rounded-full seg-btn-idle transition';
+                btn.setAttribute('aria-pressed', String(active));
             });
             document.getElementById('div-controls').classList.toggle('hidden', type === 'none');
             document.getElementById('div-grid-controls').classList.toggle('hidden', type !== 'grid');
@@ -2680,15 +2808,11 @@
             generateModels();
         });
 
-        document.getElementById('inp-div-color').addEventListener('input', (e) => {
-            state.divColor = e.target.value;
-            generateModels();
-        });
-
+        document.getElementById('inp-div-color').addEventListener('input', (e) => { state.divColor = e.target.value; generateModels(); });
         document.getElementById('inp-box-color').addEventListener('input', (e) => { state.boxColor = e.target.value; generateModels(); });
         document.getElementById('inp-lid-color').addEventListener('input', (e) => { state.lidColor = e.target.value; generateModels(); });
 
-        // Marquage Texte & Logo SVG sur le dessus du couvercle
+        // Marquage couvercle
         document.getElementById('inp-lid-mark-type').addEventListener('change', (e) => {
             state.lidMarkType = e.target.value;
             document.getElementById('lid-mark-controls').classList.toggle('hidden', state.lidMarkType === 'none');
@@ -2701,11 +2825,9 @@
             state.lidMarkMode = mode;
             ['engrave', 'outline', 'emboss'].forEach(m => {
                 const btn = document.getElementById(`btn-mark-${m}`);
-                if (m === mode) {
-                    btn.className = 'py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
-                } else {
-                    btn.className = 'py-1.5 rounded-full transition text-slate-700 dark:text-slate-200';
-                }
+                const active = m === mode;
+                btn.className = active ? 'py-1.5 rounded-full seg-btn-active transition' : 'py-1.5 rounded-full seg-btn-idle transition';
+                btn.setAttribute('aria-pressed', String(active));
             });
             document.getElementById('lid-mark-outline-wrap').classList.toggle('hidden', mode !== 'outline');
             generateModels();
@@ -2722,10 +2844,6 @@
         document.getElementById('inp-lid-mark-font').addEventListener('change', (e) => {
             state.lidMarkFont = e.target.value;
             loadVectorFont(state.lidMarkFont, () => generateModels());
-        });
-        document.getElementById('chk-logo-invert').addEventListener('change', (e) => {
-            state.lidLogoInvert = e.target.checked;
-            generateModels();
         });
 
         document.getElementById('inp-lid-logo-file').addEventListener('change', (e) => {
@@ -2749,7 +2867,7 @@
                     state.lidSvgRawText = ev.target.result;
                     document.getElementById('lbl-upload-logo').textContent = `SVG : ${file.name}`;
                     generateModels();
-                    showToast(`SVG vectoriel chargé : ${file.name}`);
+                    showToast(`SVG chargé : ${file.name}`);
                 } catch (err) {
                     showToast('Erreur de décodage du SVG');
                 }
@@ -2757,23 +2875,24 @@
             reader.readAsText(file);
         });
 
-        // Type de couvercle (Overlap Extérieur / Intérieur)
+        // Type de couvercle
         function setLidType(type) {
             state.overlapType = type;
             document.querySelectorAll('.lid-type-btn').forEach(btn => {
-                btn.className = 'lid-type-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
+                btn.className = 'lid-type-btn py-1.5 rounded-full seg-btn-idle transition';
+                btn.setAttribute('aria-pressed', 'false');
             });
             const activeBtn = document.getElementById(`btn-overlap-${type}`);
             if (activeBtn) {
-                activeBtn.className = 'lid-type-btn py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
+                activeBtn.className = 'lid-type-btn py-1.5 rounded-full seg-btn-active transition';
+                activeBtn.setAttribute('aria-pressed', 'true');
             }
 
             const descMap = {
-                outer: "La jupe du couvercle enveloppe l'extérieur de la boîte (couvercle coiffant).",
-                inner: "Un rebord interne s'insère dans la boîte ; le dessus du couvercle affleure les parois."
+                outer: "La jupe du couvercle enveloppe l'extérieur de la boîte.",
+                inner: "Un rebord interne s'insère dans la boîte ; le dessus affleure les parois."
             };
             document.getElementById('overlap-desc').textContent = descMap[type];
-
             generateModels();
         }
 
@@ -2781,15 +2900,20 @@
         document.getElementById('btn-overlap-inner').addEventListener('click', () => setLidType('inner'));
 
         // Modes de vue
-        document.querySelectorAll('.view-mode-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('.view-mode-btn').forEach(b => {
-                    b.className = 'view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white transition';
-                });
-                btn.className = 'view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition';
-                state.viewMode = btn.dataset.mode;
-                generateModels();
+        function setViewMode(mode) {
+            state.viewMode = mode;
+            document.querySelectorAll('.view-mode-btn').forEach(b => {
+                const active = b.dataset.mode === mode;
+                b.className = active
+                    ? 'view-mode-btn px-3 py-1 rounded-full text-xs seg-btn-active transition'
+                    : 'view-mode-btn px-3 py-1 rounded-full text-xs seg-btn-idle transition';
+                b.setAttribute('aria-pressed', String(active));
             });
+            generateModels();
+        }
+
+        document.querySelectorAll('.view-mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
         });
 
         document.getElementById('chk-wireframe').addEventListener('change', (e) => { state.wireframe = e.target.checked; generateModels(); });
@@ -2800,22 +2924,46 @@
         });
         document.getElementById('inp-clip-pos').addEventListener('input', () => generateModels());
         document.getElementById('inp-clip-rot').addEventListener('input', () => generateModels());
-        // Modale Préférences
-        const prefsModal = document.getElementById('prefs-modal');
-        document.getElementById('btn-prefs').addEventListener('click', () => prefsModal.classList.remove('hidden'));
-        document.getElementById('btn-close-prefs').addEventListener('click', () => prefsModal.classList.add('hidden'));
-        document.getElementById('btn-save-prefs').addEventListener('click', () => prefsModal.classList.add('hidden'));
+        document.getElementById('btn-reset-camera').addEventListener('click', resetCameraView);
 
-        // Modale Aide
+        // Modales Préférences & Aide
+        const prefsModal = document.getElementById('prefs-modal');
         const helpModal = document.getElementById('help-modal');
+
+        function closeAllModals() {
+            prefsModal.classList.add('hidden');
+            helpModal.classList.add('hidden');
+        }
+
+        document.getElementById('btn-prefs').addEventListener('click', () => prefsModal.classList.remove('hidden'));
+        document.getElementById('btn-close-prefs').addEventListener('click', closeAllModals);
+        document.getElementById('btn-save-prefs').addEventListener('click', closeAllModals);
+        prefsModal.addEventListener('click', (e) => { if (e.target === prefsModal) closeAllModals(); });
+
         document.getElementById('btn-help').addEventListener('click', () => helpModal.classList.remove('hidden'));
-        document.getElementById('btn-close-help').addEventListener('click', () => helpModal.classList.add('hidden'));
-        document.getElementById('btn-confirm-help').addEventListener('click', () => helpModal.classList.add('hidden'));
-        helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.add('hidden'); });
+        document.getElementById('btn-close-help').addEventListener('click', closeAllModals);
+        document.getElementById('btn-confirm-help').addEventListener('click', closeAllModals);
+        helpModal.addEventListener('click', (e) => { if (e.target === helpModal) closeAllModals(); });
 
         document.getElementById('pref-theme').addEventListener('change', (e) => { state.theme = e.target.value; applyTheme(); });
         document.getElementById('pref-unit').addEventListener('change', (e) => { state.unit = e.target.value; refreshAllSliderLabels(); generateModels(); });
         document.getElementById('pref-plate').addEventListener('change', (e) => { state.plateSize = parseInt(e.target.value, 10); rebuildBuildPlateGrid(); generateModels(); });
+
+        // Raccourcis clavier natifs (Apple HIG Keyboard Navigation)
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeAllModals();
+                return;
+            }
+            const tag = document.activeElement?.tagName;
+            if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+            if (e.key === '1') setViewMode('exploded');
+            else if (e.key === '2') setViewMode('closed');
+            else if (e.key === '3') setViewMode('plate');
+            else if (e.key.toLowerCase() === 'r') resetCameraView();
+            else if (e.key.toLowerCase() === 'i') toggleInspectorSidebar();
+        });
 
         // Exports
         document.getElementById('btn-export-box').addEventListener('click', () => {
